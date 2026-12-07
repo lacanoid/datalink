@@ -186,9 +186,18 @@ sub main() {
         'purge_get'=>$dbh->prepare(q{
           select pg_xact_status(txid) as state, kind, path 
             from dl_new_files af
-           where kind in ('t','w','e','v') 
+           where kind in ('t','w','e','f','v') 
              and pg_xact_status(txid) is distinct from 'in progress'
-             and not ( kind = 'e' and pg_xact_status(txid) = 'committed' )
+             -- DLURLPATHWRITE files with a TTL stay until they expire
+             -- (dl_vacuum() then makes them 'v'), with TTL 0 only until
+             -- their transaction ends
+             and not ( kind in ('e','f') and pg_xact_status(txid) = 'committed'
+                       and expires is not null )
+             -- leave the files of a transaction alone until its link
+             -- jobs are done (a new copy is moved into place by them)
+             and not exists ( select 1 from dl_linked_files lf
+                               where lf.txid = af.txid
+                                 and lf.state in ('LINK','UNLINK') )
            order by txid for update of af
         }),
         'purge_delete'=>$dbh->prepare(q{ delete from dl_new_files where path = $1 })
@@ -327,7 +336,7 @@ sub purge_files {
             if($stat->{inode}) {
                 if($stat->{owner} eq $config{owner}) {
                     log_info('PURGE',"$kind,$state,$path");
-                    if($state eq 'aborted' || ($state eq 'committed' && $kind=~/[tv]/)) {
+                    if($state eq 'aborted' || ($state eq 'committed' && $kind=~/[tvef]/)) {
 			file_delete($path); $di++;
 		    }
                 } else {

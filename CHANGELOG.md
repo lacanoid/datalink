@@ -39,6 +39,7 @@ Version 0.26
 - `pg_dlfuse` authorizes writes in a transaction which is committed only once the file is open, so a failed open no longer uses up a write token
 - datalinker `log_fatal` prints its data with a newline, to STDERR
 - datalinker restores file owners by name only, and logs an error when a saved user or group name no longer exists. Owners with no name are no longer recorded as "group" (a `file_stat()` bug), and "user:" no longer means the user's login group with `chown(1)`
+- datalinker purges DLURLPATHWRITE files with TTL 0 once their transaction has committed (also ones opened for writing), and leaves the files of a transaction alone until its link jobs are done
 - `pg_dlfuse.service` no longer repeats the `-f -o allow_other` options which `pg_dlfuse` always sets itself
 
 Version 0.25
