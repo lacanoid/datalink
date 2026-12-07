@@ -363,10 +363,18 @@ sub purge_files {
             my $state = $data->{state};
             my $kind = $data->{kind};
             if($state eq 'in progress') { next; } 
-            my $stat = file_stat($path);
-            if($stat->{inode}) {
+            my $f = path_open($path);
+            if($f && $f->{fh}) {
+                my $stat = stat_hash($f->{stat});
+                # Immutable files are linked files, which are not to be
+                # deleted: this is by design, not an error. The new copy of
+                # a file linked with RECOVERY YES is one of them, it stays as
+                # a hard link to the linked file (see file_backup_recover).
                 if($data->{recovery_copy}) {
                     log_info('KEEP',"$kind,$state,$path: recovery copy of linked file");
+                }
+                elsif(file_is_immutable($f)) {
+                    log_info('KEEP',"$kind,$state,$path: immutable, a linked file");
                 }
                 elsif($stat->{owner} eq $config{owner}) {
                     log_info('PURGE',"$kind,$state,$path");
@@ -882,6 +890,23 @@ sub file_block   { my ($path,$opt)=@_; file_immutable($path,1); }
 sub file_unblock { my ($path,$opt)=@_; file_immutable($path,0); }
 
 # set or clear the immutable flag, what chattr +i / -i does, on the handle
+# file flags (what lsattr shows) of a path_open()ed file, undef if unknown
+sub file_flags {
+    my ($f)=@_;
+    return undef if $macOS;
+    # the kernel reads and writes an int, the buffer has the size of a long
+    my $buf = pack('L!',0);
+    return undef unless ioctl($f->{fh},$FS_IOC_GETFLAGS,$buf);
+    return unpack('I',$buf);
+}
+
+# is a path_open()ed file immutable (chattr +i)
+sub file_is_immutable {
+    my ($f)=@_;
+    my $flags = file_flags($f);
+    return defined($flags) && ($flags & $FS_IMMUTABLE_FL);
+}
+
 sub file_immutable {
     my ($path,$on)=@_;
     my $f = file_handle($path) or return;
@@ -891,16 +916,14 @@ sub file_immutable {
         return;
     }
     log_info('CHATTR',[($on?'+i':'-i'),$path]);
-    # the kernel reads and writes an int, the buffer has the size of a long
-    my $buf = pack('L!',0);
-    unless(ioctl($f->{fh},$FS_IOC_GETFLAGS,$buf)) {
+    my $flags = file_flags($f);
+    unless(defined($flags)) {
         log_err('CHATTR',"Cannot read flags of '$path': $!");
         return;
     }
-    my $flags = unpack('I',$buf);
     my $new = $on ? ($flags | $FS_IMMUTABLE_FL) : ($flags & ~$FS_IMMUTABLE_FL & 0xffffffff);
     return if $new == $flags;
-    $buf = pack('I',$new) . ("\0" x ($Config{longsize}-4));
+    my $buf = pack('I',$new) . ("\0" x ($Config{longsize}-4));
     unless(ioctl($f->{fh},$FS_IOC_SETFLAGS,$buf)) {
         log_err('CHATTR',"Cannot ".($on?'set':'clear')." immutable flag of '$path': $!");
     }
