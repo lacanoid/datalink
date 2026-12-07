@@ -183,6 +183,11 @@ static int dl_open(const char *path, struct fuse_file_info *fi) {
 	   without O_APPEND/O_TRUNC) - anything else is treated as read */
 	int want_write = (fi->flags & O_ACCMODE) != O_RDONLY;
 
+	/* O_RDONLY|O_TRUNC would truncate the file (Linux does so if the
+	   caller may write it), which is a write. Refuse it before
+	   authorizing, so a read token can never be used to empty a file. */
+	if (!want_write && (fi->flags & O_TRUNC)) return -EACCES;
+
 	char *real_path = authorize(path, want_write ? 'w' : 'f');
 	if (!real_path) return -EACCES;
 
