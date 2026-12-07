@@ -22,7 +22,7 @@ BEGIN { $ENV{LC_ALL} = "C"; }
 #---------------------------------------
 
 # supported
-our $opt_v = 1;  # verbosity
+our $opt_v = 0;  # verbose: also log routine messages, e.g. KEEP for immutable files, and stack traces
 our $opt_t = 0;  # trace debug
 our $opt_l;      # logfile
 our $opt_n = 20; # number of iterations in fast inner loop
@@ -377,7 +377,7 @@ sub purge_files {
                     log_info('KEEP',"$kind,$state,$path: recovery copy of linked file");
                 }
                 elsif(file_is_immutable($f)) {
-                    log_info('KEEP',"$kind,$state,$path");
+                    log_verbose('KEEP',"$kind,$state,$path");
                 }
                 elsif($stat->{owner} eq $config{owner}) {
                     log_info('PURGE',"$kind,$state,$path");
@@ -1096,7 +1096,10 @@ sub log_err_only {
     print STDERR anon("ERROR:$txt:".(ref($data)?$json->pretty->encode($data):$data))."\n";
 }
 
-sub log_info { if($opt_v) { log_msg(@_); } }
+# log_info() always logs (-v used to be on, and could not be turned off),
+# log_verbose() only with -v
+sub log_info { log_msg(@_); }
+sub log_verbose { if($opt_v) { log_msg(@_); } }
 
 sub perror {
     my ($txt)=@_;
