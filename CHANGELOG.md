@@ -43,6 +43,7 @@ Version 0.26
 - datalinker gives READ ACCESS DB directories mode 0550 (new setting dir_mode), so they stay searchable
 - `modlco()` can change a column with values from INTEGRITY NONE to SELECTIVE, checking that all referenced files exist
 - `curl_perform()` also allows `ftp:` and `sftp:` URLs (no redirects). SFTP host keys are checked against `datalink.curl_ssh_known_hosts`, by default `~/.ssh/known_hosts` of the server's OS user
+- `curl_perform()` also allows `ftps:` URLs
 - `pg_dlfuse.service` no longer repeats the `-f -o allow_other` options which `pg_dlfuse` always sets itself
 
 Version 0.25

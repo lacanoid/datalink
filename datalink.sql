@@ -1802,14 +1802,16 @@ unless(defined($r)) {
   # -------- which protocols may be used? --------
   # data: and foreign file: URLs are handled above without curl, and local
   # file: URLs have been authorized (dl_url_authorize). Whatever else is left
-  # must be http, https, ftp or sftp, even if curl groks gopher, dict, ldap,
-  # smb... This is also enforced by curl itself (CURLOPT_PROTOCOLS, bit masks:
-  # HTTP=1, HTTPS=2, FTP=4, SFTP=32, FILE=1024), including after redirects.
-  # Web URLs may only be redirected to web URLs; ftp and sftp not at all.
+  # must be http, https, ftp, ftps or sftp, even if curl groks gopher, dict,
+  # ldap, smb... This is also enforced by curl itself (CURLOPT_PROTOCOLS, bit
+  # masks: HTTP=1, HTTPS=2, FTP=4, FTPS=8, SFTP=32, FILE=1024), including
+  # after redirects. Web URLs may only be redirected to web URLs; ftp, ftps
+  # and sftp not at all.
   my ($protocols,$redir_protocols);
   if($url=~m|^file:|i)        { $protocols=1024; $redir_protocols=0; }
   elsif($url=~m|^https?://|i) { $protocols=1|2;  $redir_protocols=1|2; }
   elsif($url=~m|^ftp://|i)    { $protocols=4;    $redir_protocols=0; }
+  elsif($url=~m|^ftps://|i)   { $protocols=8;    $redir_protocols=0; }
   elsif($url=~m|^sftp://|i)   { $protocols=32;   $redir_protocols=0; }
   else { elog(ERROR,"DATALINK EXCEPTION - unsupported URL scheme\nURL: $url\n"); }
   my $is_web = ($protocols & (1|2)) ? 1 : 0;
@@ -1887,7 +1889,7 @@ unless(defined($r)) {
   $r{rc} = $retcode;
   if(!$r{rc}) { 
     # HTTP status, or the last FTP reply (226, 213...), or SFTP status (0):
-    # only an HTTP status tells success apart, ftp and sftp rely on retcode
+    # only an HTTP status tells success apart, ftp(s) and sftp rely on retcode
     $r{rc} = $curl->getinfo(CURLINFO_HTTP_CODE); 
     if($is_web && !($r{rc} ==  0 || ( $r{rc} >= 200 && $r{rc} <= 299 ))) { $r{ok} = 'f'; }
   }
