@@ -1802,13 +1802,17 @@ unless(defined($r)) {
   # -------- which protocols may be used? --------
   # data: and foreign file: URLs are handled above without curl, and local
   # file: URLs have been authorized (dl_url_authorize). Whatever else is left
-  # must be http or https, even if curl groks ftp, gopher, dict, ldap, smb...
-  # This is also enforced by curl itself (CURLOPT_PROTOCOLS, bit masks:
-  # HTTP=1, HTTPS=2, FILE=1024), including after redirects.
+  # must be http, https, ftp or sftp, even if curl groks gopher, dict, ldap,
+  # smb... This is also enforced by curl itself (CURLOPT_PROTOCOLS, bit masks:
+  # HTTP=1, HTTPS=2, FTP=4, SFTP=32, FILE=1024), including after redirects.
+  # Web URLs may only be redirected to web URLs; ftp and sftp not at all.
   my ($protocols,$redir_protocols);
   if($url=~m|^file:|i)        { $protocols=1024; $redir_protocols=0; }
   elsif($url=~m|^https?://|i) { $protocols=1|2;  $redir_protocols=1|2; }
+  elsif($url=~m|^ftp://|i)    { $protocols=4;    $redir_protocols=0; }
+  elsif($url=~m|^sftp://|i)   { $protocols=32;   $redir_protocols=0; }
   else { elog(ERROR,"DATALINK EXCEPTION - unsupported URL scheme\nURL: $url\n"); }
+  my $is_web = ($protocols & (1|2)) ? 1 : 0;
 
   # optional allow list for web URLs: a regular expression in the setting
   # datalink.curl_allow, e.g. '^https://(www\.)?example\.org/'
@@ -1835,6 +1839,14 @@ unless(defined($r)) {
   $curl->setopt(CURLOPT_HEADER,$head?1:0);
   $curl->setopt(CURLOPT_PROTOCOLS, $protocols);
   $curl->setopt(CURLOPT_REDIR_PROTOCOLS, $redir_protocols);
+  if($protocols==32) {
+    # check the server's host key: without a known_hosts file libcurl
+    # accepts any host key. Setting datalink.curl_ssh_known_hosts, default
+    # ~/.ssh/known_hosts of the server's OS user. Unknown hosts are refused.
+    my $kh = $guc->('datalink.curl_ssh_known_hosts',
+                    (getpwuid($>))[7].'/.ssh/known_hosts');
+    $curl->setopt(CURLOPT_SSH_KNOWNHOSTS, $kh);
+  }
   $curl->setopt(CURLOPT_FOLLOWLOCATION, 1);
   $curl->setopt(CURLOPT_MAXREDIRS, 5);
   $curl->setopt(CURLOPT_CONNECTTIMEOUT, 5);
@@ -1874,8 +1886,10 @@ unless(defined($r)) {
   $r{ok} = ($retcode==0)?'t':'f';
   $r{rc} = $retcode;
   if(!$r{rc}) { 
+    # HTTP status, or the last FTP reply (226, 213...), or SFTP status (0):
+    # only an HTTP status tells success apart, ftp and sftp rely on retcode
     $r{rc} = $curl->getinfo(CURLINFO_HTTP_CODE); 
-    if(!($r{rc} ==  0 || ( $r{rc} >= 200 && $r{rc} <= 299 ))) { $r{ok} = 'f'; }
+    if($is_web && !($r{rc} ==  0 || ( $r{rc} >= 200 && $r{rc} <= 299 ))) { $r{ok} = 'f'; }
   }
   if(!defined($filename)) {
     if($head) { $r{body} = $response_header; }
