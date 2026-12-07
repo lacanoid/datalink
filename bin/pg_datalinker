@@ -207,12 +207,17 @@ sub main() {
             if(!$sleepy) {
                 while(my $data = $q{jobs_get}->fetchrow_hashref) {
                     if(!$data->{path}) { 
-                        log_err("INPUT","No path in ",$data);
-			next; 
+                        # cannot happen (path is the primary key), and without a
+                        # path there is no row to update: stop instead of spinning
+                        log_fatal("No path in job ".$json->encode($data));
                     }
                     if(!$data->{token}) { 
                         log_err("INPUT","No token in ",$data);
-			next; 
+                        # mark as ERROR, otherwise jobs_get returns this row forever
+                        queryOrDie('job_set',$data->{path},'ERROR',undef,to_json([{code=>'NO TOKEN'}]));
+                        queryOrDie('err++');
+                        $dbh->commit();
+                        next; 
                     }
 
                     my $path = $data->{path}; 
