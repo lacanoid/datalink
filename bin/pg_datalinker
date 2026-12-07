@@ -825,7 +825,7 @@ sub log_fatal {
         print STDERR "DBI-ERROR:".$DBI::err.":".$DBI::errstr."\n";
     }
     if($data) {
-        print (ref($data)?$json->encode($data):$data)."\n";
+        print STDERR ((ref($data)?$json->encode($data):$data)."\n");
     }
     if($opt_r) {
         print STDERR "RESTART:\n";
