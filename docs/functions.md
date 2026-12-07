@@ -273,6 +273,27 @@ To prevent lost updates, only one write of a file can be in progress: `dlurlpath
 which has not expired, or one in use. It also fails (HW309) with a datalink value which is no
 longer the current one of the linked file, as the file has been replaced since it was read.
 
+Write tokens which are not finished are listed in the view `datalink.updates_in_progress`
+(a role sees its own, a superuser all of them), with the file `path`, the `owner` (the role which
+called `dlurlpathwrite()`), the `state` (`UNUSED`, `IN USE`, `EXPIRED`, and `ENDED` or `ABORTED`
+for ones of a transaction which has ended, which the datalinker purges), `expires`, the `token`
+and the `write_path`.
+A write token which will not be finished, for example because the application writing the file
+failed, can be cancelled with `datalink.cancel_update(path [, token])`, which returns the number
+of write tokens cancelled. The datalinker then deletes the new copies.
+
+    mydb=> select path, owner, state, expires from datalink.updates_in_progress;
+                 path              | owner | state  |        expires
+    -------------------------------+-------+--------+------------------------
+     /var/www/datalink/fortune.txt | alice | IN USE | 2026-12-08 00:30:00+00
+    (1 row)
+
+    mydb=> select datalink.cancel_update('/var/www/datalink/fortune.txt');
+     cancel_update
+    ---------------
+                 1
+    (1 row)
+
 Example:
 
     mydb=> create table t ( link datalink(272) );

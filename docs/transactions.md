@@ -67,6 +67,8 @@ time to live has expired, and then stays valid until the datalink is updated wit
 
 To prevent lost updates, `dlurlpathwrite()` fails while another write of the same file is
 in progress (HW308), and with a datalink value which is no longer the current one (HW309).
+Unfinished write tokens are listed in the view `datalink.updates_in_progress`, and can be
+cancelled with `datalink.cancel_update()`.
 See [`dlurlpathwrite()`](functions.md#user-content-dlurlpathwrite-datalink---time_to_live-interval----text).
 
 Writing files with `write_text(datalink, persistent integer)` function also supports transactional 

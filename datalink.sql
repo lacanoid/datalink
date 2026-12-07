@@ -3740,6 +3740,63 @@ END
 $$;
 
 --------------------------------------------------------------- ---------------
+-- write tokens made with DLURLPATHWRITE() which are not finished
+create view updates_in_progress as
+select regexp_replace(nf.path,'#[^#/]*$','')::datalink.file_path as path,
+       nf.regrole as owner,
+       case when pg_xact_status(nf.txid) = 'aborted' then 'ABORTED'
+            when nf.kind = 'f' and (nf.expires is not null
+                                    or pg_xact_status(nf.txid) = 'in progress')
+            then 'IN USE'
+            when pg_xact_status(nf.txid) = 'in progress' then 'UNUSED'
+            when nf.expires is null then 'ENDED'
+            when nf.expires <= now() then 'EXPIRED'
+            else 'UNUSED' end as state,
+       pg_xact_status(nf.txid) as xact_status,
+       nf.ctime,
+       nf.expires,
+       nf.token,
+       '/dlfs'||regexp_replace(regexp_replace(nf.path,'#[^#/]*$',''),
+                               '([^/]*)$',nf.token::text||'~\1') as write_path
+  from datalink.dl_new_files nf
+ where nf.kind in ('e','f')
+   and nf.token is not null
+   and pg_has_role(nf.regrole,'MEMBER');
+comment on view updates_in_progress
+     is 'Write tokens made with DLURLPATHWRITE() which are not finished with DLNEWCOPY() or DLPREVIOUSCOPY()';
+grant select on updates_in_progress to public;
+
+--------------------------------------------------------------- ---------------
+-- cancel unfinished write tokens of a file
+create or replace function cancel_update(
+  file_path, token datalink.dl_token default null,
+  caller datalink.whoami default current_user)
+returns integer language plpgsql SECURITY DEFINER as $$
+declare
+  n integer;
+begin
+  -- the new copies are purged by the datalinker
+  update datalink.dl_new_files nf
+     set kind = 'v'
+   where nf.kind in ('e','f')
+     and nf.token is not null
+     and left(nf.path,length($1)+1) = $1||'#'
+     and (nf.token = $2 or $2 is null)
+     -- not ones already ended, which the datalinker purges anyway
+     and pg_xact_status(nf.txid) is distinct from 'aborted'
+     and not (pg_xact_status(nf.txid) = 'committed' and nf.expires is null)
+     and pg_has_role(caller,nf.regrole,'MEMBER');
+  get diagnostics n = row_count;
+  if n > 0 then notify "datalink.linker_jobs"; end if;
+  return n;
+end
+$$
+set search_path=pg_catalog,pg_temp
+;
+comment on function cancel_update(file_path, datalink.dl_token, datalink.whoami)
+     is 'Cancel unfinished write tokens of a file, made with DLURLPATHWRITE(); returns their number';
+
+--------------------------------------------------------------- ---------------
 -- list versions
 --------------------------------------------------------------- ---------------
 

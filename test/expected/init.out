@@ -59,6 +59,7 @@ select p.pronamespace::regnamespace,p.oid::regprocedure,l.lanname,obj_descriptio
  pg_catalog   | substr(datalink,integer,integer)                                                             | plpgsql  | Returns contents of file pointed to by datalink as a text string
  pg_catalog   | text(datalink)                                                                               | sql      | Returns contents of file pointed to by datalink as text
  pg_catalog   | xml(datalink)                                                                                | sql      | Returns contents of file pointed to by datalink as XML
+ datalink     | cancel_update(file_path,dl_token,whoami)                                                     | plpgsql  | Cancel unfinished write tokens of a file, made with DLURLPATHWRITE(); returns their number
  datalink     | commit()                                                                                     | plpgsql  | Wait for datalinker to apply changes
  datalink     | curl_get(text,integer)                                                                       | sql      | Get content of remote URL with CURL. CURL groks URLs.
  datalink     | curl_perform(file_path,text,text[])                                                          | plperlu  | Access WWW with CURL. CURL groks URLs.
@@ -142,6 +143,6 @@ select p.pronamespace::regnamespace,p.oid::regprocedure,l.lanname,obj_descriptio
  datalink     | require_datalinker(integer,text)                                                             | plpgsql  | 
  datalink     | revoke(text,file_path,name)                                                                  | plpgsql  | 
  datalink     | uuid_generate_v4()                                                                           | c        | 
-(117 rows)
+(118 rows)
 
 truncate datalink.dl_directory;  -- clean for tests

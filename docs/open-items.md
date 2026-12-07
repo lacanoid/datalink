@@ -97,12 +97,12 @@ Guide and Reference* (version 8, 2002):
   (`write_text(datalink)`, `dlreplacecontent()`) are not checked, and
   `dl_file_done()` does not check that the base version (`oldlink`) of a new
   copy is still the linked one.
-- **Lost write tokens.** A write token in use (opened for write) now stays
-  valid until DLNEWCOPY or DLPREVIOUSCOPY, as in DB2, and blocks other writes
-  of the file. If it is never finished, an administrator has to find it. DB2
-  has `dlfm list upd_in_progress` to show files being updated and their
-  write tokens. A view on `dl_new_files` (kinds e, f) would do, and a way
-  to back out a write without the token.
+- **`dlurlpathwrite()` needs `datalink_web`.** It copies the file with
+  `curl_save()`, which is executable only by superusers and the role
+  `datalink_web`; other roles get "permission denied for function
+  curl_save", even with CREATE on the directory. Granting `datalink_web`
+  also allows them to fetch from the web. A local copy without curl, or a
+  SECURITY DEFINER wrapper which only copies local files?
 
 
 - Statements after `main()` (`$|=1`, `our` initialisations such as `@wget`)

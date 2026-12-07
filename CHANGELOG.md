@@ -57,6 +57,7 @@ Version 0.26
 - linking a file with WRITE ACCESS BLOCKED, TOKEN or ADMIN (when the datalinker changes the file) requires the `REFERENCES` privilege on its directory in `datalink.access` for the owner of the table, unless the owner is a superuser (error HW008)
 - `dlurlpathwrite()` prevents lost updates: it fails if the datalink is not the current one of the linked file (HW309), or if another write of the file is in progress: a write token from a transaction in progress, one not used yet which has not expired, or one in use (HW308)
 - a write token with a time to live must be used (opened for write) before it expires; once in use, it stays valid until `DLNEWCOPY()` or `DLPREVIOUSCOPY()`. `DLNEWCOPY()` and `DLPREVIOUSCOPY()` refuse an unused expired write token
+- view `datalink.updates_in_progress` lists write tokens which are not finished (a role sees its own, superusers all), and function `datalink.cancel_update(path [, token])` cancels them, so that the datalinker deletes their new copies
 
 Version 0.25
 ------------
