@@ -39,7 +39,8 @@ appended, for example `/dir1/dir2/file.ext#ae3cc23d-7a87-419a-b2f8-e6dc9d682d33`
 
 * Make backups of files (RECOVERY YES)
 
-  If the backup file `file.ext#token` does not exist, it is created as a *copy* of the base file.
+  If the backup file `file.ext#token` does not exist, it is created as a *copy* of the base file
+  (under a temporary name, renamed when complete).
 
 * Restore files from backups, and replace files with new versions (RECOVERY YES, WRITE ACCESS TOKEN or ADMIN)
 
@@ -93,6 +94,12 @@ If `ON UNLINK` is `DELETE` then the files are also deleted from the file system.
 
 Use `datalink.commit()` to wait for the datalinker to apply committed changes
 (see [Transactions](transactions.md)).
+
+If the datalinker stops in the middle of a job (it is killed, or the machine stops), the job is
+done again when it runs again. Before it changes a file to be linked, the datalinker stores the
+file's original owner and mode (in the `info` column) and commits. So the next attempt
+(`RETRY` in the log) first restores them, and does not take the changed ones for the original ones.
+Also unlinking such a file restores them. The other steps can be done again.
 
 Safety
 ------
@@ -150,6 +157,7 @@ Each message is a line `WHAT:data`. Always logged are:
 
 - `VERSION`, `START`, `CONFIGURE` - startup and reading of the prefix file
 - `LINK`, `RELINK`, `UNLINK` - with time, table owner, link control options and path
+- `RETRY` - a link interrupted earlier is done again
 - `BACKUP` - a backup copy is made
 - `PURGE` - a file from postgres is purged (kind and state of its transaction, path)
 - `WARNING:...` and `ERROR:...`

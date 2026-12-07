@@ -2339,9 +2339,15 @@ IS 'SQL/MED - Returns the file path from URL';
 
 --------------------------------------------------------------- ---------------
 
-CREATE FUNCTION pg_catalog.dlurlpathwrite(link datalink, ttl interval default '0')
- RETURNS text LANGUAGE plpgsql STRICT AS $function$
+-- SECURITY DEFINER: it only copies the linked file, so it needs no privilege
+-- for curl_save() (role datalink_web), nor CREATE on the directory. Instead
+-- the caller must have UPDATE privilege on the datalink column, which is also
+-- needed to link the new copy (see dl_file_write_check())
+CREATE FUNCTION pg_catalog.dlurlpathwrite(link datalink, ttl interval default '0',
+  caller datalink.whoami default current_user)
+ RETURNS text LANGUAGE plpgsql STRICT SECURITY DEFINER AS $function$
 DECLARE
+  base datalink.file_path;
   path datalink.file_path;
   wtoken datalink.dl_token;
   url text;
@@ -2356,7 +2362,7 @@ BEGIN
   end if;
   -- prevent lost updates: the datalink must be the current one,
   -- and no other write of the file may be in progress
-  perform datalink.dl_file_write_check(link);
+  perform datalink.dl_file_write_check(link,caller);
   if not (datalink.link_control_options($1)).write_access > 'BLOCKED' then
     raise exception 'DATALINK EXCEPTION - invalid datalink' 
               using errcode = 'HW306',
@@ -2369,13 +2375,17 @@ BEGIN
               using errcode = 'HW307',
                     detail = 'no token in datalink';
   end if;  
+  -- the paths are made from the path which was checked above (the URL
+  -- could be written differently), as the copy is made with our privileges
+  base   := pg_catalog.dlurlpathonly(link);
   l1     := pg_catalog.dlnewcopy(link);
-  path   := datalink.filepathwrite(l1);
+  path   := base||'#'||(l1::jsonb->>'b');
   wtoken := datalink.dl_newtoken();
-  url    := pg_catalog.dlurlcomplete(link);
+  url    := datalink.uri_set('file:/'::text,'path',base);
   -- ttl > 0: the write token expires after ttl; otherwise it never expires
   perform datalink.dl_file_new(path,'e',link,wtoken,
-                               expires=>case when ttl > '0' then now()+ttl end);
+                               expires=>case when ttl > '0' then now()+ttl end,
+                               caller=>caller);
   r := datalink.curl_save(path,url,2);
   if not r.ok then
     raise exception e'DATALINK EXCEPTION - failed to copy resource\nURL: %',url
@@ -2387,18 +2397,21 @@ BEGIN
           'path');
   return path;
 END
-$function$;
+$function$
+set search_path=pg_catalog,pg_temp;
 
-COMMENT ON FUNCTION pg_catalog.dlurlpathwrite(datalink,interval)
+COMMENT ON FUNCTION pg_catalog.dlurlpathwrite(datalink,interval,datalink.whoami)
      IS 'SQL/MED - Returns the writeable file path from DATALINK value';
 
 --------------------------------------------------------------- ---------------
 -- check that a linked file can be written with DLURLPATHWRITE()
-create or replace function dl_file_write_check(link datalink)
+create or replace function dl_file_write_check(link datalink,
+  caller datalink.whoami default current_user)
 returns void language plpgsql SECURITY DEFINER as $$
 declare
   base text;
   linked datalink.dl_token;
+  lf record;
   f record;
 begin
   base := pg_catalog.dlurlpathonly(link);
@@ -2412,12 +2425,31 @@ begin
   end if;
   -- the datalink must have the token of the linked file,
   -- otherwise someone else has replaced the file in the meantime
-  select token into linked from datalink.dl_linked_files where path = base;
-  if found and linked is distinct from (link::jsonb->>'b')::datalink.dl_token then
+  select token, attrelid, attnum into lf from datalink.dl_linked_files where path = base;
+  linked := lf.token;
+  -- only a linked file can be written (its token alone is not enough:
+  -- the URL could be changed to that of any other file)
+  if not found then
+    raise exception e'DATALINK EXCEPTION - external file not linked\nFILE:  %',base
+    using errcode = 'HW001',
+          detail = 'DLURLPATHWRITE can only be used with linked files';
+  end if;
+  if linked is distinct from (link::jsonb->>'b')::datalink.dl_token then
     raise exception e'DATALINK EXCEPTION - datalink not current\nFILE:  %',base
     using errcode = 'HW309',
           detail = 'the file has been replaced since this datalink value was read',
           hint = 'read the datalink again';
+  end if;
+  -- the new copy can only be linked by updating the datalink column
+  if not pg_catalog.has_column_privilege(caller,lf.attrelid,lf.attnum,'UPDATE') then
+    raise exception e'DATALINK EXCEPTION - UPDATE permission denied\nFILE:  %\nROLE:  %',
+                    base,quote_ident(caller)
+    using errcode = '42501',
+          detail = format('UPDATE privilege on column %I of table %s is required',
+                          (select attname from pg_catalog.pg_attribute
+                            where attrelid = lf.attrelid and attnum = lf.attnum),
+                          lf.attrelid::regclass),
+          hint = 'DLURLPATHWRITE() is for writing a new version of the file, to be linked with UPDATE';
   end if;
   -- an unfinished write token for the file prevents another one:
   -- one from a transaction in progress, an unused one which has not
@@ -2451,7 +2483,7 @@ end
 $$
 set search_path=pg_catalog,pg_temp
 ;
-comment on function dl_file_write_check(datalink)
+comment on function dl_file_write_check(datalink,datalink.whoami)
      is 'Check that a file can be written with DLURLPATHWRITE() without losing updates';
 
 --------------------------------------------------------------- ---------------
@@ -3340,7 +3372,7 @@ $$;
 CREATE OR REPLACE FUNCTION has_file_privilege(
   role regrole,file_path datalink.file_path,privilege text, 
   allowsuper boolean default true) RETURNS boolean as $$
-select (current_setting('is_superuser')::boolean and $4) or exists (
+select (coalesce((select rolsuper from pg_catalog.pg_roles where oid = $1),false) and $4) or exists (
   select dirpath from datalink.access 
    where privilege_type=upper($3)
      and dirpath = (datalink.filegetdirectory ($2)).dirpath
@@ -3389,7 +3421,7 @@ CREATE OR REPLACE FUNCTION has_web_privilege(
   role regrole, url text, privilege text default 'SELECT', 
   allowsuper boolean default true) 
 RETURNS boolean LANGUAGE sql AS $$
-  select (current_setting('is_superuser')::boolean and $4) or exists (
+  select (coalesce((select rolsuper from pg_catalog.pg_roles where oid = $1),false) and $4) or exists (
   select url from datalink.access_web aw
    where privilege_type=upper($3)
      and $2 like aw.url||'%'
@@ -3688,10 +3720,12 @@ alter function dl_file_new(
 
 --------------------------------------------------------------- ---------------
 -- wrap up external DLURLPATHWRITE generated files for purge
+-- SECURITY DEFINER: anyone holding a write token may finish it
+-- (the datalink returned is then linked with UPDATE, which needs privileges)
 create or replace function dl_file_done(
   link datalink, newcopy boolean default false,
   caller datalink.whoami default current_user) 
-returns datalink language plpgsql strict as $$
+returns datalink language plpgsql strict SECURITY DEFINER as $$
 DECLARE
  mypath text;
  m text[];
@@ -3737,7 +3771,8 @@ BEGIN
   end if;
   return null; -- not a filename with write token
 END
-$$;
+$$
+set search_path=pg_catalog,pg_temp;
 
 --------------------------------------------------------------- ---------------
 -- write tokens made with DLURLPATHWRITE() which are not finished

@@ -103,3 +103,27 @@ set role datalink_test_role_3;
 insert into ref_links (link2) values (dlvalue('/var/www/datalink/installcheck/utf8.txt')); -- ok
 select path,owner,write_access from datalink.linked_files order by path;
 abort;
+
+-- DLURLPATHWRITE() by a normal user: needs UPDATE privilege on the column
+create role datalink_test_role_4;
+begin;
+set datalink.relax = 'm';
+create table write_links (link datalink(162));
+insert into write_links values (dlvalue('/var/www/datalink/installcheck/test1.txt'));
+grant select on write_links to datalink_test_role_4;
+set role datalink_test_role_4;
+\set VERBOSITY terse
+savepoint p1;
+select dlurlpathwrite(link) from write_links; -- err, no UPDATE privilege
+rollback to p1;
+reset role;
+grant update (link) on write_links to datalink_test_role_4;
+set role datalink_test_role_4;
+savepoint p1;
+select dlurlpathwrite(jsonb_set(link::jsonb,'{a}','"file:///etc/passwd"')::text::datalink) from write_links; -- err, not linked
+rollback to p1;
+select regexp_replace(dlurlpathwrite(link),'[a-f0-9\-]{30,}','xxxx','g') as dlurlpathwrite from write_links; -- ok
+select owner, state from datalink.updates_in_progress;
+\set VERBOSITY default
+abort;
+drop role datalink_test_role_4;

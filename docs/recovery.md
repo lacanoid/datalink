@@ -21,7 +21,9 @@ for example `/var/www/datalink/test3.txt#ae3cc23d-7a87-419a-b2f8-e6dc9d682d33`.
 When a datalink is linked, the datalinker does the following:
 
 1. If `base_file` exists and `backup_file` doesn't, then with RECOVERY YES `base_file` is *copied*
-   to `backup_file` (with `cp -a`): the file is *backed up*.
+   to `backup_file`, with its owner, mode and times: the file is *backed up*.
+   The copy is made under a temporary name, which is renamed to `backup_file` when it is
+   complete, so `backup_file` is never a partial copy.
 
    Each time a new token is assigned (and stored) a backup is created corresponding to that token:
 

@@ -57,6 +57,11 @@ Version 0.26
 - linking a file with WRITE ACCESS BLOCKED, TOKEN or ADMIN (when the datalinker changes the file) requires the `REFERENCES` privilege on its directory in `datalink.access` for the owner of the table, unless the owner is a superuser (error HW008)
 - `dlurlpathwrite()` prevents lost updates: it fails if the datalink is not the current one of the linked file (HW309), or if another write of the file is in progress: a write token from a transaction in progress, one not used yet which has not expired, or one in use (HW308)
 - a write token with a time to live must be used (opened for write) before it expires; once in use, it stays valid until `DLNEWCOPY()` or `DLPREVIOUSCOPY()`. `DLNEWCOPY()` and `DLPREVIOUSCOPY()` refuse an unused expired write token
+- datalinker restart safety: before it changes a file to be linked, it stores the original owner and mode in `info` and commits, so that after an interruption the next attempt (RETRY) restores them first instead of recording the changed ones as the original ones; unlinking a file whose link was interrupted restores them too. A new copy already put in place (RECOVERY YES) is recognized
+- datalinker makes backups from the open file, under a new temporary name (`O_EXCL`) which is renamed when complete, so a backup is never a partial copy, and a symlink cannot be put in its place (directories are still copied with `cp -a`)
+- `dlurlpathwrite()` is SECURITY DEFINER: it needs neither the `datalink_web` role nor CREATE on the directory, but UPDATE privilege on the datalink column. It only works with linked files, and copies the linked file by its checked path
+- `DLNEWCOPY()` and `DLPREVIOUSCOPY()` with a write token work for normal users (`dl_file_done()` is SECURITY DEFINER)
+- `has_file_privilege()` and `has_web_privilege()` check whether the given role is a superuser, not the session
 - view `datalink.updates_in_progress` lists write tokens which are not finished (a role sees its own, superusers all), and function `datalink.cancel_update(path [, token])` cancels them, so that the datalinker deletes their new copies
 
 Version 0.25

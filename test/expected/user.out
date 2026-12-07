@@ -133,3 +133,46 @@ select path,owner,write_access from datalink.linked_files order by path;
 (2 rows)
 
 abort;
+-- DLURLPATHWRITE() by a normal user: needs UPDATE privilege on the column
+create role datalink_test_role_4;
+begin;
+set datalink.relax = 'm';
+create table write_links (link datalink(162));
+NOTICE:  DATALINK DDL:TRIGGER on public.write_links
+insert into write_links values (dlvalue('/var/www/datalink/installcheck/test1.txt'));
+WARNING:  DATALINK WARNING - datalinker recommended
+DETAIL:  Datalinker process should be running to finalize your commits.
+HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test1.txt
+grant select on write_links to datalink_test_role_4;
+set role datalink_test_role_4;
+\set VERBOSITY terse
+savepoint p1;
+select dlurlpathwrite(link) from write_links; -- err, no UPDATE privilege
+ERROR:  DATALINK EXCEPTION - UPDATE permission denied
+FILE:  /var/www/datalink/installcheck/test1.txt
+ROLE:  datalink_test_role_4
+rollback to p1;
+reset role;
+grant update (link) on write_links to datalink_test_role_4;
+set role datalink_test_role_4;
+savepoint p1;
+select dlurlpathwrite(jsonb_set(link::jsonb,'{a}','"file:///etc/passwd"')::text::datalink) from write_links; -- err, not linked
+ERROR:  DATALINK EXCEPTION - external file not linked
+FILE:  /etc/passwd
+rollback to p1;
+select regexp_replace(dlurlpathwrite(link),'[a-f0-9\-]{30,}','xxxx','g') as dlurlpathwrite from write_links; -- ok
+                   dlurlpathwrite                   
+----------------------------------------------------
+ /dlfs/var/www/datalink/installcheck/xxxx~test1.txt
+(1 row)
+
+select owner, state from datalink.updates_in_progress;
+        owner         | state  
+----------------------+--------
+ datalink_test_role_4 | UNUSED
+(1 row)
+
+\set VERBOSITY default
+abort;
+drop role datalink_test_role_4;

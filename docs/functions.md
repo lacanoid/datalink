@@ -248,6 +248,7 @@ Use `dlurlpathonly()` function to get file path from datalink. File path never c
 #### dlurlpathwrite( datalink [ , time_to_live interval ] ) → text
 
 This can be used with datalinks linked with WRITE ACCESS ADMIN or WRITE ACCESS TOKEN option.
+It requires UPDATE privilege on the datalink column, which is needed to link the new version anyway.
 
 Use this function to get a file path containing a write access token, through which
 an external application can write a new version of the file via the

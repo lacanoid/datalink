@@ -43,6 +43,8 @@ General exception for when others won't do.
 
 ### HW001 DATALINK EXCEPTION - external file not linked
 
+You are using `dlurlpathwrite()` with a datalink of a file which is not linked.
+
 ### HW002 DATALINK EXCEPTION - external file already linked
 
 You are trying to link a file which has already been linked from another table.

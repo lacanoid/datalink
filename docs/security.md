@@ -20,6 +20,11 @@ Linking a file with `WRITE ACCESS BLOCKED`, `TOKEN` or `ADMIN` makes the datalin
 directory for the *owner* of the table containing the datalink column, unless the owner is a superuser.
 Otherwise anyone who can create a table could take over files of others.
 
+`dlurlpathwrite()` requires `UPDATE` privilege on the datalink column (needed anyway to link the
+new version), but no directory privilege and no `datalink_web` role: it only copies the linked file.
+A write token can be used, finished or backed out (with `DLNEWCOPY()` or `DLPREVIOUSCOPY()`)
+by anyone who has it.
+
 Directory privileges
 --------------------
 

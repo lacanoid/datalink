@@ -20,11 +20,11 @@ Security
   datalinker set the append-only flag (`chattr +a`) on directories with
   linked files (entries can be added, not removed or renamed); a check in
   Reconcile.
-- **Backups by path.** `file_backup()` checks the backup with `-f` and copies
-  with `cp -a`, both by path: the last place where a symlink put in place
-  between the check and the copy is followed. An interrupted copy also
-  leaves a partial backup, which is trusted later. To be done with
-  *atomic backups* below.
+- **Backups of directories.** Files are now backed up from the open file to
+  a new temporary name (`O_EXCL`), which is renamed when complete. A linked
+  directory with RECOVERY YES is still copied with `cp -a` by path (and
+  recursively), where a symlink put in place between the check and the copy
+  is followed, and an interrupted copy leaves a partial backup.
 - **FUSE writers open across a commit.** A file descriptor opened for writing
   through `pg_dlfuse` before the file is linked can still write after the
   file has been made immutable, as Linux checks the flag only at open time.
@@ -45,13 +45,6 @@ Robustness
   "Is a directory". Proposal: report the failure, keep the row (ERROR for
   jobs, retry for the purge), `rmdir` for directories, without `-D` keep the
   row as well.
-- **Restart safety of jobs.** If the datalinker dies in the middle of a LINK
-  job, the next attempt records the already changed owner and mode as the
-  original ones. Proposal: store the original stat in `info` (state still
-  LINK) and commit before touching the file, so a rerun takes the RELINK
-  path; make the remaining steps idempotent.
-- **Atomic backups.** Copy to a temporary name created with `O_EXCL`, then
-  rename; an existing complete backup is not an error (now COPY EXISTS).
 - **Socket-based wait for notifications** in the datalinker. Deferred.
 
 Function
@@ -97,12 +90,6 @@ Guide and Reference* (version 8, 2002):
   (`write_text(datalink)`, `dlreplacecontent()`) are not checked, and
   `dl_file_done()` does not check that the base version (`oldlink`) of a new
   copy is still the linked one.
-- **`dlurlpathwrite()` needs `datalink_web`.** It copies the file with
-  `curl_save()`, which is executable only by superusers and the role
-  `datalink_web`; other roles get "permission denied for function
-  curl_save", even with CREATE on the directory. Granting `datalink_web`
-  also allows them to fetch from the web. A local copy without curl, or a
-  SECURITY DEFINER wrapper which only copies local files?
 
 
 - Statements after `main()` (`$|=1`, `our` initialisations such as `@wget`)
