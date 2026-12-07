@@ -1,0 +1,59 @@
+\pset null _null_
+\set VERBOSITY default
+\set CONTEXT never
+SET client_min_messages = notice;
+SET search_path = public,datalink;
+-- changing INTEGRITY NONE to SELECTIVE checks that referenced files exist
+create table modlco1 (id int, link datalink);
+insert into modlco1 values
+  (1, dlvalue('/var/www/datalink/installcheck/test1.txt')),
+  (2, null),
+  (3, dlvalue('/var/www/datalink/installcheck/no_such_file.txt'));
+update datalink.columns set link_control='FILE', integrity='SELECTIVE'
+ where table_name='modlco1' and column_name='link'; -- err: file does not exist
+ERROR:  DATALINK EXCEPTION - referenced file does not exist
+URL:  file:/var/www/datalink/installcheck/no_such_file.txt
+DETAIL:  file does not exist or is not accessible
+HINT:  column public.modlco1.link contains datalinks which reference files that do not exist
+CONTEXT:  PL/pgSQL function datalink.modlco(regclass,name,datalink.dl_lco) line 104 at RAISE
+SQL statement "SELECT datalink.modlco(regclass(old.table_name),old.column_name,my_lco)"
+PL/pgSQL function dl_trigger_columns() line 28 at PERFORM
+select link_control, integrity from datalink.columns where table_name='modlco1';
+ link_control | integrity 
+--------------+-----------
+ NO           | NONE
+(1 row)
+
+delete from modlco1 where id = 3;
+update datalink.columns set link_control='FILE', integrity='SELECTIVE'
+ where table_name='modlco1' and column_name='link'; -- ok
+NOTICE:  DATALINK DDL:TRIGGER on public.modlco1
+select link_control, integrity from datalink.columns where table_name='modlco1';
+ link_control | integrity 
+--------------+-----------
+ FILE         | SELECTIVE
+(1 row)
+
+insert into modlco1 values
+  (4, dlvalue('/var/www/datalink/installcheck/no_such_file.txt')); -- err: file does not exist
+ERROR:  DATALINK EXCEPTION - referenced file does not exist
+URL:  file:/var/www/datalink/installcheck/no_such_file.txt
+DETAIL:  file does not exist or is not accessible
+HINT:  make sure URL is correct and referenced file actually exists
+CONTEXT:  PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 34 at RAISE
+PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
+-- back to NONE needs no checks
+update datalink.columns set link_control='NO', integrity='NONE'
+ where table_name='modlco1' and column_name='link';
+NOTICE:  DATALINK DDL:TRIGGER on public.modlco1
+insert into modlco1 values
+  (5, dlvalue('/var/www/datalink/installcheck/no_such_file.txt')); -- ok
+select id, dlurlpathonly(link) from modlco1 order by id;
+ id |                  dlurlpathonly                  
+----+-------------------------------------------------
+  1 | /var/www/datalink/installcheck/test1.txt
+  2 | _null_
+  5 | /var/www/datalink/installcheck/no_such_file.txt
+(3 rows)
+
+drop table modlco1;

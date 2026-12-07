@@ -41,6 +41,7 @@ Version 0.26
 - datalinker restores file owners by name only, and logs an error when a saved user or group name no longer exists. Owners with no name are no longer recorded as "group" (a `file_stat()` bug), and "user:" no longer means the user's login group with `chown(1)`
 - datalinker purges DLURLPATHWRITE files with TTL 0 once their transaction has committed (also ones opened for writing), and leaves the files of a transaction alone until its link jobs are done
 - datalinker gives READ ACCESS DB directories mode 0550 (new setting dir_mode), so they stay searchable
+- `modlco()` can change a column with values from INTEGRITY NONE to SELECTIVE, checking that all referenced files exist
 - `pg_dlfuse.service` no longer repeats the `-f -o allow_other` options which `pg_dlfuse` always sets itself
 
 Version 0.25

@@ -2058,6 +2058,7 @@ declare
  rb1 boolean;
  fn1 datalink.file_path;
  tok1 datalink.dl_token;
+ ex record;
 begin
  select into co * from datalink.dl_columns
   where regclass = my_regclass and column_name = my_column_name; 
@@ -2099,7 +2100,9 @@ begin
       my_column_name,cast(my_regclass as text),my_column_name);
     execute e into n;
     if n > 0 then
-      perform datalink.require_datalinker(0);
+      if old_options.integrity = 'ALL' or new_options.integrity = 'ALL' then
+        perform datalink.require_datalinker(0);
+      end if;
       perform atttypmod from pg_attribute
         where attrelid=my_regclass and attname=my_column_name
           for update of pg_attribute;
@@ -2136,6 +2139,24 @@ begin
                          hint = 'make sure you are using a file: URL scheme';
               end if; -- has url
             end if; -- local file
+          end loop;
+        elsif old_options.integrity = 'NONE' and new_options.integrity = 'SELECTIVE' then
+          -- check that referenced files and web resources exist
+          e := format('select %I as link from %s where %I is not null',
+                      my_column_name,cast(my_regclass as text),my_column_name);
+          for obj in execute e
+          loop
+            if dlurlcomplete(obj.link) is not null then
+              ex := datalink.dl_datalink_exists(obj.link);
+              if not ex.ok then
+                raise exception e'DATALINK EXCEPTION - referenced file does not exist\nURL:  %',ex.url 
+                      using errcode = 'HW003', 
+                            detail = case when ex.rc is null then ex.error
+                                     else format('CURL error %s - %s',ex.rc,ex.error) end,
+                            hint = format('column %s.%I contains datalinks which reference files that do not exist',
+                                          cast(my_regclass as text),my_column_name);
+              end if;
+            end if;
           end loop;
         else 
           raise exception 'DATALINK EXCEPTION' 
