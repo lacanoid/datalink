@@ -36,6 +36,7 @@ Version 0.26
 - `datalink.commit()` now waits for a full datalinker round which started after the commit, so it no longer returns before the changes are applied
 - `datalink.commit()` raises an exception if the datalinker stopped (or was restarted) while it was waiting
 - linking a file with setuid, setgid or sticky bits shows a warning, as the datalinker does not restore them
+- `pg_dlfuse` authorizes writes in a transaction which is committed only once the file is open, so a failed open no longer uses up a write token
 - datalinker `log_fatal` prints its data with a newline, to STDERR
 - `pg_dlfuse.service` no longer repeats the `-f -o allow_other` options which `pg_dlfuse` always sets itself
 
