@@ -62,6 +62,7 @@ Version 0.26
 - `dlurlpathwrite()` is SECURITY DEFINER: it needs neither the `datalink_web` role nor CREATE on the directory, but UPDATE privilege on the datalink column. It only works with linked files, and copies the linked file by its checked path
 - `DLNEWCOPY()` and `DLPREVIOUSCOPY()` with a write token work for normal users (`dl_file_done()` is SECURITY DEFINER)
 - `has_file_privilege()` and `has_web_privilege()` check whether the given role is a superuser, not the session
+- `dlcat` (setuid postgres) reads files without a read token with the caller's own privileges. Before, any local user could read any file readable by postgres with it, such as the database files
 - view `datalink.updates_in_progress` lists write tokens which are not finished (a role sees its own, superusers all), and function `datalink.cancel_update(path [, token])` cancels them, so that the datalinker deletes their new copies
 
 Version 0.25
