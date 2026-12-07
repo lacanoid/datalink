@@ -45,6 +45,7 @@ Version 0.26
 - `curl_perform()` also allows `ftp:` and `sftp:` URLs (no redirects). SFTP host keys are checked against `datalink.curl_ssh_known_hosts`, by default `~/.ssh/known_hosts` of the server's OS user
 - `curl_perform()` also allows `ftps:` URLs
 - datalinker checks the prefix file: lines which are not usable prefixes (relative, /, //, . or .., white space, control characters, % or *) are reported and ignored, # starts a comment
+- datalinker masks tokens in its log output (all but the first 4 hex digits), also in output of commands it runs and in warnings; debug output (-t) is not masked
 - `pg_dlfuse.service` no longer repeats the `-f -o allow_other` options which `pg_dlfuse` always sets itself
 
 Version 0.25

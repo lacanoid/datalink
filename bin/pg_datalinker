@@ -99,6 +99,8 @@ sub main() {
 	STDERR->autoflush(1);
     }
     my $ready;
+    # warnings, e.g. DBI errors, can contain tokens as well
+    $SIG{__WARN__} = sub { print STDERR anon($_[0]); };
 
     #---------------------------------------
     # open database
@@ -799,9 +801,18 @@ sub sys {
     my @args = @_;
     log_info("SYS",[@args]);
     $sysex = undef; $syserr=undef;
-    system(@args);
+    # output of the command (e.g. "cp: cannot stat '/x/y#token'") is
+    # collected and logged masked
+    my $out = '';
+    my $started = eval { run([@args], '<', \undef, '>&', \$out); 1 };
+    if(length($out)) { print STDERR anon($out); print STDERR "\n" unless $out=~/\n$/; }
 
-    if ($? == -1) {
+    if (!$started) {
+        $? = -1;
+        (my $e = $@) =~ s/ at \S+ line \d+\.?\s*$//;
+        $syserr = "failed to execute: ".anon($e);
+    }
+    elsif ($? == -1) {
         $syserr = "failed to execute: $!";
     }
     elsif ($? & 127) {
@@ -852,6 +863,16 @@ sub log_stack {
     }
 }
 
+# Mask tokens (UUIDs) in log output, so that the log does not give access to
+# files: only the first 4 hex digits are kept, to tell them apart. Debug
+# output (-t) is not masked.
+sub anon {
+    my ($s)=@_;
+    return $s unless defined($s);
+    $s =~ s/\b([[:xdigit:]]{4})[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}\b/$1****-****-****-****-************/g;
+    return $s;
+}
+
 sub log_debug {
     my ($txt,$data)=@_;
     if($opt_t) {
@@ -861,7 +882,7 @@ sub log_debug {
 
 sub log_msg {
     my ($txt,$data)=@_;
-    print "$txt:".(ref($data)?$json->encode($data):$data)."\n";
+    print anon("$txt:".(ref($data)?$json->encode($data):$data))."\n";
 }
 
 sub log_err {
@@ -873,24 +894,24 @@ sub log_err {
 # log an error which does not make the current job fail
 sub log_err_only {
     my ($txt,$data)=@_;
-    print STDERR "ERROR:$txt:".(ref($data)?$json->pretty->encode($data):$data)."\n";
+    print STDERR anon("ERROR:$txt:".(ref($data)?$json->pretty->encode($data):$data))."\n";
 }
 
 sub log_info { if($opt_v) { log_msg(@_); } }
 
 sub perror {
     my ($txt)=@_;
-    if($!) { print STDERR "PERROR:$txt: $!\n"; }
+    if($!) { print STDERR anon("PERROR:$txt: $!")."\n"; }
 }
 
 sub log_fatal {
     my ($txt,$data)=@_;
-    print STDERR "FATAL:$txt\n";
+    print STDERR anon("FATAL:$txt")."\n";
     if ($DBI::err) {
-        print STDERR "DBI-ERROR:".$DBI::err.":".$DBI::errstr."\n";
+        print STDERR anon("DBI-ERROR:".$DBI::err.":".$DBI::errstr)."\n";
     }
     if($data) {
-        print STDERR ((ref($data)?$json->encode($data):$data)."\n");
+        print STDERR anon(ref($data)?$json->encode($data):$data)."\n";
     }
     if($opt_r) {
         print STDERR "RESTART:\n";
