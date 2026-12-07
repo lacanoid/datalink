@@ -263,8 +263,15 @@ The write token can be used to open the file for writing once.
   `DLNEWCOPY()`. So call `dlurlpathwrite()`, write the file and update the datalink, all in one
   transaction. Each statement in a transaction of its own will not do: the new copy is deleted
   as soon as the first one commits.
-- more than `'0'`: the write token is valid, and the new copy is kept, for this long,
-  also after the transaction has ended. Then an unused new copy is deleted.
+- more than `'0'`: the write token must be used (the file opened for writing) within this time,
+  also after the transaction has ended, or else the unused new copy is deleted. Once in use, the
+  write token stays valid until the datalink is updated with `DLNEWCOPY()`, or the write is backed
+  out with `DLPREVIOUSCOPY()`.
+
+To prevent lost updates, only one write of a file can be in progress: `dlurlpathwrite()` fails
+(HW308) while there is a write token for the file from a transaction in progress, an unused one
+which has not expired, or one in use. It also fails (HW309) with a datalink value which is no
+longer the current one of the linked file, as the file has been replaced since it was read.
 
 Example:
 

@@ -8,19 +8,11 @@ Open items from the review of `datalink.sql`, `bin/pg_datalinker` and
 Security
 --------
 
-- **No privilege needed to link a file.** Any database role that can create
-  a table can link any file below a registered directory. Tested: a role
-  with no directory privileges linked another user's private (0600) file
-  with READ ACCESS DB; the datalinker made it `postgres:www-data 0440`, and
-  the role read it with `datalink.read_text()`, as did an unrelated OS user
-  through `/dlfs` with the token. With WRITE ACCESS ADMIN or TOKEN the role
-  can probably also replace the file's content (not tested). Only ON UNLINK
-  DELETE checks a privilege (DELETE). DB2 requires a *link privilege*
-  (`dlfm grant link privilege on dir ...`), off for everyone until granted;
-  our `datalink.access` lists `REFERENCES` as "not implemented yet". Proposal:
-  require REFERENCES on the directory to link a file (superusers excepted?),
-  and maybe also that the file's OS owner matches the role (ident) unless
-  granted.
+- **Link privilege, the rest.** REFERENCES on the directory is now required to
+  link with WRITE ACCESS BLOCKED or higher (table owner, superusers excepted).
+  Linking with WRITE ACCESS FS still needs no privilege; the datalinker does
+  not change those files. Maybe also require that the file's OS owner
+  matches the role (ident) unless granted.
 - **Renaming directories breaks INTEGRITY ALL.** Linked files are immutable,
   but the directories they are in are not: their owner can rename or move a
   directory, and the linked files with it. DB2's file system filter refuses
@@ -100,22 +92,17 @@ Guide and Reference* (version 8, 2002):
   (`path#token`), so a lost disk loses both. DB2 archives to a separate
   archive area (another disk, or an archive server), and recommends keeping
   it on a different file system. An optional archive directory or command?
-- **Lost updates.** Two sessions can each take a write path from the same
-  version; the one that links last wins, silently dropping the other's
-  changes. In DB2 a write token in use is a *lock*: until DLNEWCOPY or
-  DLPREVIOUSCOPY, nobody else can write to the file, and with REQUIRING TOKEN
-  FOR UPDATE the same token must be given to DLNEWCOPY. Here: refuse
-  `dlurlpathwrite()` while another write of the same file is in progress,
-  or have `dl_file_done()` refuse a new copy whose base version (`oldlink`)
-  is no longer the linked one. To check what happens now.
-- **Write token expiry.** DB2: a write token must be used (first open for
-  write) within `dl_wt_iexpint` (default 60 s); once in use it stays valid
-  until the update is finished. Here, with a TTL above `'0'`, the token
-  expires after the TTL even while the file is being written and the
-  transaction is open.
-- **Lost write tokens.** DB2 has `dlfm list upd_in_progress` to show files
-  being updated and their write tokens. A view on `dl_new_files` (kinds e, f)
-  would do.
+- **Lost updates, the rest.** `dlurlpathwrite()` now refuses a second write
+  of a file and a stale datalink. Other ways of writing a new version
+  (`write_text(datalink)`, `dlreplacecontent()`) are not checked, and
+  `dl_file_done()` does not check that the base version (`oldlink`) of a new
+  copy is still the linked one.
+- **Lost write tokens.** A write token in use (opened for write) now stays
+  valid until DLNEWCOPY or DLPREVIOUSCOPY, as in DB2, and blocks other writes
+  of the file. If it is never finished, an administrator has to find it. DB2
+  has `dlfm list upd_in_progress` to show files being updated and their
+  write tokens. A view on `dl_new_files` (kinds e, f) would do, and a way
+  to back out a write without the token.
 
 
 - Statements after `main()` (`$|=1`, `our` initialisations such as `@wget`)

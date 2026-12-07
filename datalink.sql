@@ -650,9 +650,20 @@ begin
                                   (fstat->>'mode')::integer & 7),
                   hint = 'the datalinker removes these bits, at the latest when the file is unlinked, and does not restore them';
  end if;
+ select relowner into my_owner from pg_class where oid = my_regclass;
+ -- check for REFERENCES privilege, needed when the datalinker changes the file
+ if lco.write_access >= 'BLOCKED'
+    and not (select rolsuper from pg_roles where oid = my_owner)
+    and not datalink.has_file_privilege(my_owner,file_path,'references',false)
+ then raise exception
+                'DATALINK EXCEPTION - REFERENCES permission denied on directory %',
+                format(e'\nPATH:  %s\nROLE:  %I',file_path,my_owner)
+                using errcode = 'HW008',
+                      detail = 'references permission for table owner is required on directory to link files with WRITE ACCESS BLOCKED, TOKEN or ADMIN',
+                      hint = 'add appropriate entry in table datalink.access';
+ end if;
  -- check for DELETE privilege
  if lco.on_unlink = 'DELETE' then
-   select relowner into my_owner from pg_class where oid = my_regclass;
    if not datalink.has_file_privilege(my_owner,file_path,'delete',false)
    then raise exception
                 'DATALINK EXCEPTION - DELETE permission denied on directory %',
@@ -2343,6 +2354,9 @@ BEGIN
                     detail = 'DLURLPATHWRITE can only be used with local file URLs',
                     hint = 'make sure you are using a file: URL scheme';
   end if;
+  -- prevent lost updates: the datalink must be the current one,
+  -- and no other write of the file may be in progress
+  perform datalink.dl_file_write_check(link);
   if not (datalink.link_control_options($1)).write_access > 'BLOCKED' then
     raise exception 'DATALINK EXCEPTION - invalid datalink' 
               using errcode = 'HW306',
@@ -2377,6 +2391,68 @@ $function$;
 
 COMMENT ON FUNCTION pg_catalog.dlurlpathwrite(datalink,interval)
      IS 'SQL/MED - Returns the writeable file path from DATALINK value';
+
+--------------------------------------------------------------- ---------------
+-- check that a linked file can be written with DLURLPATHWRITE()
+create or replace function dl_file_write_check(link datalink)
+returns void language plpgsql SECURITY DEFINER as $$
+declare
+  base text;
+  linked datalink.dl_token;
+  f record;
+begin
+  base := pg_catalog.dlurlpathonly(link);
+  -- serialize checks for the same file until the end of the transaction,
+  -- when the write token of a concurrent call is visible
+  if not pg_try_advisory_xact_lock(1145853778,hashtext(base)) then -- 'DLWR'
+    raise exception e'DATALINK EXCEPTION - write in progress\nFILE:  %',base
+    using errcode = 'HW308',
+          detail = 'another transaction is getting a write token for this file',
+          hint = 'try again later';
+  end if;
+  -- the datalink must have the token of the linked file,
+  -- otherwise someone else has replaced the file in the meantime
+  select token into linked from datalink.dl_linked_files where path = base;
+  if found and linked is distinct from (link::jsonb->>'b')::datalink.dl_token then
+    raise exception e'DATALINK EXCEPTION - datalink not current\nFILE:  %',base
+    using errcode = 'HW309',
+          detail = 'the file has been replaced since this datalink value was read',
+          hint = 'read the datalink again';
+  end if;
+  -- an unfinished write token for the file prevents another one:
+  -- one from a transaction in progress, an unused one which has not
+  -- expired yet, or one in use (opened for write)
+  select nf.path, nf.kind, nf.expires, pg_xact_status(nf.txid) as xact_status,
+         nf.txid = pg_current_xact_id_if_assigned() as mine
+    into f
+    from datalink.dl_new_files nf
+   where nf.kind in ('e','f')
+     and left(nf.path,length(base)+1) = base||'#'
+     and pg_xact_status(nf.txid) is distinct from 'aborted'
+     and ( pg_xact_status(nf.txid) = 'in progress'
+           or ( nf.expires is not null
+                and (nf.kind = 'f' or nf.expires > now()) ) )
+   limit 1;
+  if found then
+    raise exception e'DATALINK EXCEPTION - write in progress\nFILE:  %',base
+    using errcode = 'HW308',
+          detail = case
+                   when f.mine
+                   then 'the file is already being written in this transaction'
+                   when f.xact_status = 'in progress'
+                   then 'the file is being written in another transaction'
+                   when f.kind = 'f'
+                   then 'the file is being written with a write token'
+                   else format('a write token for the file is valid until %s',f.expires)
+                   end,
+          hint = 'finish the write with DLNEWCOPY() or DLPREVIOUSCOPY() and the write token, or wait for it to expire';
+  end if;
+end
+$$
+set search_path=pg_catalog,pg_temp
+;
+comment on function dl_file_write_check(datalink)
+     is 'Check that a file can be written with DLURLPATHWRITE() without losing updates';
 
 --------------------------------------------------------------- ---------------
 
@@ -3384,8 +3460,10 @@ COMMENT ON PROCEDURE commit()
 --------------------------------------------------------------- ---------------
 CREATE PROCEDURE dl_vacuum() language plpgsql as $$
 begin
+  -- write tokens not used before they expire; once in use (kind 'f')
+  -- a write token stays valid until DLNEWCOPY() or DLPREVIOUSCOPY()
   update datalink.dl_new_files set kind='v'
-   where kind in ('e','f')
+   where kind = 'e'
      and now() > expires;
   delete from datalink.insight
    where now() > expires;
@@ -3630,9 +3708,12 @@ BEGIN
   t := m[3]::datalink.dl_token;
   mypath := regexp_replace(mypath,'^/dlfs/','/');
   if t is not null then
+   -- an unused write token is valid until it expires, one in use
+   -- (opened for write) until it is finished here
    update datalink.dl_new_files
       set kind='t'
-    where token = t and kind in ('e','f') 
+    where token = t
+      and (kind = 'f' or (kind = 'e' and (expires is null or expires > now())))
    returning oldlink,path into r;
    link := r.oldlink;
    if found and link is not null and t is not null then 

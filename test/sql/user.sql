@@ -84,4 +84,22 @@ select datalink.has_file_privilege('datalink_test_role_1'::regrole,'/var/www/dat
 
 abort;
 
-
+-- REFERENCES privilege is needed to link files with WRITE ACCESS BLOCKED or higher
+begin;
+create role datalink_test_role_3;
+grant all on schema public to datalink_test_role_3;
+delete from datalink.access
+ where dirpath='/var/www/datalink/' and privilege_type='REFERENCES';
+set datalink.relax = 'm';
+set role datalink_test_role_3;
+create table ref_links (link datalink(2), link2 datalink(52));
+insert into ref_links (link) values (dlvalue('/var/www/datalink/installcheck/test1.txt')); -- ok, WRITE ACCESS FS
+savepoint p1;
+insert into ref_links (link2) values (dlvalue('/var/www/datalink/installcheck/utf8.txt')); -- err
+rollback to p1;
+reset role;
+call datalink.grant('REFERENCES','/var/www/datalink/','datalink_test_role_3');
+set role datalink_test_role_3;
+insert into ref_links (link2) values (dlvalue('/var/www/datalink/installcheck/utf8.txt')); -- ok
+select path,owner,write_access from datalink.linked_files order by path;
+abort;

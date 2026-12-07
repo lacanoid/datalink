@@ -54,6 +54,9 @@ Version 0.26
 - datalinker warns at startup when hard links are not protected (`fs.protected_hardlinks` is not 1). Then a file, or its new copy, with hard links other than each other is not linked (error HARDLINK), as it could be a hard link to a file of someone else, e.g. `/etc/shadow`
 - `pg_dlfuse` only writes files which have no other hard links, and truncates (O_TRUNC) only after that check. It opens files with O_NONBLOCK, and only shows regular files and directories, so that a fifo cannot block it. It warns at startup when hard links are not protected
 - `pg_dlfuse.service` no longer repeats the `-f -o allow_other` options which `pg_dlfuse` always sets itself
+- linking a file with WRITE ACCESS BLOCKED, TOKEN or ADMIN (when the datalinker changes the file) requires the `REFERENCES` privilege on its directory in `datalink.access` for the owner of the table, unless the owner is a superuser (error HW008)
+- `dlurlpathwrite()` prevents lost updates: it fails if the datalink is not the current one of the linked file (HW309), or if another write of the file is in progress: a write token from a transaction in progress, one not used yet which has not expired, or one in use (HW308)
+- a write token with a time to live must be used (opened for write) before it expires; once in use, it stays valid until `DLNEWCOPY()` or `DLPREVIOUSCOPY()`. `DLNEWCOPY()` and `DLPREVIOUSCOPY()` refuse an unused expired write token
 
 Version 0.25
 ------------

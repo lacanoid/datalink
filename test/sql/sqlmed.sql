@@ -141,6 +141,14 @@ set datalink.relax = 'm';
 insert into l values (dlvalue('/var/www/datalink/installcheck/utf8.txt'));
 select substr(link) from l;
 select regexp_replace(dlurlpathwrite(link),'[a-f0-9\-]{30,}','xxxx','g') as dlurlpathwrite1 from l;
+-- lost updates: an unfinished write token prevents another one
+select dlurlpathwrite(link,'1 hour') as w from l \gset
+\set VERBOSITY terse
+select dlurlpathwrite(link) from l; -- err, write in progress
+select dlurlpathwrite(dlnewcopy(link)) from l; -- err, datalink not current
+\set VERBOSITY default
+update l set link = dlpreviouscopy(:'w'); -- back out the write
+select regexp_replace(dlurlpathwrite(link),'[a-f0-9\-]{30,}','xxxx','g') as dlurlpathwrite2 from l; -- ok
 drop table l;
 
 update datalink.directory 

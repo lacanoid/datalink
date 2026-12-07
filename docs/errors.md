@@ -63,6 +63,12 @@ This is not allowed by the SQL standard.
 
 You are trying to update a datalink column with WRITE ACCESS BLOCKED option.
 
+### HW008 DATALINK EXCEPTION - REFERENCES permission denied on directory
+
+You are trying to link a file with WRITE ACCESS BLOCKED, TOKEN or ADMIN,
+but the owner of the table has no `REFERENCES` privilege on the file's directory
+in `datalink.access`. See [Security](security.md).
+
 ### HW007 DATALINK EXCEPTION - referenced file not valid
 
 You are trying to change a datalink URL in a `dlnewcopy()` or `dlpreviouscopy()`.
@@ -118,6 +124,20 @@ but `dirpath` does not contain a valid directory name. (HW103)
 ### DATALINK EXCEPTION - foreign servers not supported in curl_save
 
 ### DATALINK EXCEPTION - waiting for datalinker
+
+### HW308 DATALINK EXCEPTION - write in progress
+
+You are using `dlurlpathwrite()`, but the file is already being written:
+another transaction is getting a write token for it, or there is a write token
+for it which has not been finished with `DLNEWCOPY()` or `DLPREVIOUSCOPY()`
+(from a transaction in progress, not used yet and not expired, or in use).
+This prevents lost updates.
+
+### HW309 DATALINK EXCEPTION - datalink not current
+
+You are using `dlurlpathwrite()` with a datalink value which is not the current one
+of the linked file: the file has been replaced since the value was read.
+Read the datalink again.
 
 
 [Datalink manual](README.md)

@@ -61,7 +61,12 @@ Files for writing by external applications, made with `dlurlpathwrite(datalink, 
 belong to the transaction by default (time to live `'0'`): they are deleted when the transaction
 ends, unless the transaction links them with `DLNEWCOPY()`. So call `dlurlpathwrite()`, write the
 file and update the datalink in one transaction. With a longer time to live, they can also be
-written and linked after the transaction has ended, until the time to live has expired.
+written and linked after the transaction has ended: the file must be opened for writing before the
+time to live has expired, and then stays valid until the datalink is updated with `DLNEWCOPY()`
+(or the write is backed out with `DLPREVIOUSCOPY()`).
+
+To prevent lost updates, `dlurlpathwrite()` fails while another write of the same file is
+in progress (HW308), and with a datalink value which is no longer the current one (HW309).
 See [`dlurlpathwrite()`](functions.md#user-content-dlurlpathwrite-datalink---time_to_live-interval----text).
 
 Writing files with `write_text(datalink, persistent integer)` function also supports transactional 
