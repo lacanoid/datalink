@@ -3310,8 +3310,11 @@ grant select on dl_status to public;
 
 --------------------------------------------------------------- ---------------
 CREATE PROCEDURE commit() language plpgsql as $$
+declare
+  linker_pid integer;
 begin
   perform datalink.require_datalinker(-1);
+  select pid from datalink.status into linker_pid;
   notify "datalink.linker_jobs"; 
   commit;
   -- The datalinker holds lock 1 while it works and lets go of it briefly
@@ -3327,6 +3330,15 @@ begin
   -- end of a full round, which started after our commit
   perform pg_advisory_lock(x'41444154494c4b4e'::bigint);
   perform pg_advisory_unlock(x'41444154494c4b4e'::bigint);
+  -- A datalinker which exits releases its locks, so check that the same
+  -- datalinker is still running: if it stopped (or was restarted) while
+  -- we waited, the changes may not have been applied yet.
+  if not exists (select 1 from datalink.status where pid = linker_pid) then
+    raise exception 'DATALINK EXCEPTION - datalinker stopped' 
+          using errcode = '57050',
+                detail = 'The datalinker process stopped while waiting for it to apply changes. They are committed and will be applied when it runs again.',
+                hint = 'Make sure that pg_datalinker is running. Perhaps "dlfs start"?';
+  end if;
 end
 $$;
 COMMENT ON PROCEDURE commit() 

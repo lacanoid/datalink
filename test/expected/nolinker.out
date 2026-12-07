@@ -330,4 +330,4 @@ DETAIL:  Datalinker process should be running to finalize your commits.
 HINT:  Make sure that pg_datalinker is running. Perhaps "dlfs start"?
 CONTEXT:  PL/pgSQL function datalink.require_datalinker(integer,text) line 10 at RAISE
 SQL statement "SELECT datalink.require_datalinker(-1)"
-PL/pgSQL function commit() line 3 at PERFORM
+PL/pgSQL function commit() line 5 at PERFORM
