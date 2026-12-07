@@ -48,7 +48,8 @@ our %config = (
     dsn => 'dbi:Pg:service=pg_datalink',
     group => 'www-data',
     owner => 'postgres',
-    db_mode => '0440',
+    db_mode => '0440',   # for READ ACCESS DB files
+    dir_mode => '0550',  # for READ ACCESS DB directories, which must stay searchable
     prefix_file => "/etc/postgresql-common/pg_datalinker.prefix",
     prefix => ["/var/www/datalink/"],
     disable_locks => 0,  # do not use advisory locks (support for datalink.commit())
@@ -573,7 +574,8 @@ sub file_read_access_db {
         if(defined($config{group})) { file_chown($path,$config{owner}.':'.$config{group}); } 
         else { file_chown($path,$config{owner}); }
     }
-    if(defined($config{db_mode})) { file_chmod($path,$config{db_mode}); }
+    my $mode = (-d $path) ? $config{dir_mode} : $config{db_mode};
+    if(defined($mode)) { file_chmod($path,$mode); }
 }
 
 sub file_restore {
