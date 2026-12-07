@@ -640,6 +640,16 @@ begin
                   detail = format('file "%s" is neither file nor directory, but "%s"',
                                   file_path,fstat->>'typ');
  end if;
+ -- warn about setuid, setgid and sticky bits, which the datalinker does not restore
+ if ((fstat->>'mode')::integer & 3584) <> 0 then
+      raise warning 'DATALINK WARNING - linked file has setuid, setgid or sticky bits' 
+            using detail = format('file "%s" has mode %s%s%s%s',file_path,
+                                  ((fstat->>'mode')::integer >> 9) & 7,
+                                  ((fstat->>'mode')::integer >> 6) & 7,
+                                  ((fstat->>'mode')::integer >> 3) & 7,
+                                  (fstat->>'mode')::integer & 7),
+                  hint = 'the datalinker removes these bits, at the latest when the file is unlinked, and does not restore them';
+ end if;
  -- check for DELETE privilege
  if lco.on_unlink = 'DELETE' then
    select relowner into my_owner from pg_class where oid = my_regclass;

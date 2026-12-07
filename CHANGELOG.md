@@ -34,6 +34,8 @@ Version 0.26
 - `dl_authorize()` no longer accepts expired read tokens from `datalink.insight`, even before `dl_vacuum()` removes them
 - datalinker marks jobs without a token as ERROR instead of retrying them forever
 - `datalink.commit()` now waits for a full datalinker round which started after the commit, so it no longer returns before the changes are applied
+- linking a file with setuid, setgid or sticky bits shows a warning, as the datalinker does not restore them
+- datalinker `log_fatal` prints its data with a newline, to STDERR
 - `pg_dlfuse.service` no longer repeats the `-f -o allow_other` options which `pg_dlfuse` always sets itself
 
 Version 0.25
