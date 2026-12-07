@@ -46,7 +46,10 @@ Version 0.26
 - `curl_perform()` also allows `ftps:` URLs
 - datalinker checks the prefix file: lines which are not usable prefixes (relative, /, //, . or .., white space, control characters, % or *) are reported and ignored, # starts a comment
 - datalinker masks tokens in its log output (all but the first 4 hex digits), also in output of commands it runs and in warnings; debug output (-t) is not masked
-- datalinker uses `mv -T` and `ln -T` to put new copies in place, so a symlink to a directory in place of the file is replaced, not followed
+- datalinker resolves each path once, without following any symlink below the prefix (also if one is put in place while it works), and then acts on the open file (`fchown`, `fchmod`, the immutable flag with an ioctl instead of `chattr`) or on the name in the checked directory (`unlink`, `rename`, `link` instead of `rm`, `mv`, `ln`). Option -I no longer has an effect
+- datalinker puts new copies in place with `rename()` (RECOVERY NO), or with `link()` to a temporary name and `rename()` (RECOVERY YES), so the file is replaced in one step
+- with RECOVERY YES, the new copy stays as the recovery copy of the linked file: a second hard link, immutable together with it. The purge now logs it as KEEP instead of trying to delete it
+- datalinker keeps its options when it restarts after a fatal error
 - `pg_dlfuse.service` no longer repeats the `-f -o allow_other` options which `pg_dlfuse` always sets itself
 
 Version 0.25
