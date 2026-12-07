@@ -382,13 +382,35 @@ sub config_load {
     } else { log_fatal("config.prefix_file not set"); }
     config_check();
 }
-# check if configuration is valid
+# check if configuration is valid: keep valid prefixes, report the others.
+# Empty lines and lines starting with # are skipped.
 sub config_check {
-    my $p1 = [];
+    my @p1; my %seen;
     for my $prefix (@{$config{prefix}}) {
-        if($prefix) { push @$p1,$prefix; }
+        next if !defined($prefix) || $prefix eq '' || $prefix =~ /^#/;
+        my $why;
+        if($prefix =~ /^\s|\s$/)               { $why = 'leading or trailing white space'; }
+        elsif($prefix =~ /[[:cntrl:]]/)         { $why = 'control characters'; }
+        elsif($prefix !~ m|^/|)                 { $why = 'not an absolute path'; }
+        elsif($prefix =~ m|^/+$|)               { $why = 'the root directory cannot be a prefix'; }
+        elsif($prefix =~ m|//|)                 { $why = 'empty path component (//)'; }
+        elsif($prefix =~ m{(^|/)\.\.?(/|$)})    { $why = '. or .. path component'; }
+        elsif($prefix =~ m|[%*]|)               { $why = 'characters % or *'; }
+        if($why) {
+            log_err_only('PREFIX',"Ignoring prefix '$prefix' in $config{prefix_file}: $why");
+            next;
+        }
+        next if $seen{$prefix}++;
+        if($prefix !~ m|/$|) {
+            log_msg('WARNING:PREFIX',"Prefix '$prefix' does not end with '/', the database will not link files in it");
+        }
+        unless(-d $prefix) {
+            log_msg('WARNING:PREFIX',"Prefix '$prefix' is not an existing directory");
+        }
+        push @p1,$prefix;
     }
-    $config{prefix}=$p1;
+    unless(@p1) { log_err_only('PREFIX',"No valid prefixes in $config{prefix_file}"); }
+    $config{prefix}=\@p1;
 }
 # config list [refixes]
 sub config_list {
