@@ -30,6 +30,10 @@ Version 0.26
 - datalinker does not restore SUID sticky bits. This is to prevent db superuser from compromising the system by making SUID files.
 - `datalink.modlco()` improvements
 - bunch of bugfixes suggested by claude
+- `pg_dlfuse` refuses read-only opens with `O_TRUNC`, so a read token cannot be used to truncate a file
+- `dl_authorize()` no longer accepts expired read tokens from `datalink.insight`, even before `dl_vacuum()` removes them
+- datalinker marks jobs without a token as ERROR instead of retrying them forever
+- `pg_dlfuse.service` no longer repeats the `-f -o allow_other` options which `pg_dlfuse` always sets itself
 
 Version 0.25
 ------------
