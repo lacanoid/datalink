@@ -8,6 +8,26 @@ Open items from the review of `datalink.sql`, `bin/pg_datalinker` and
 Security
 --------
 
+- **No privilege needed to link a file.** Any database role that can create
+  a table can link any file below a registered directory. Tested: a role
+  with no directory privileges linked another user's private (0600) file
+  with READ ACCESS DB; the datalinker made it `postgres:www-data 0440`, and
+  the role read it with `datalink.read_text()`, as did an unrelated OS user
+  through `/dlfs` with the token. With WRITE ACCESS ADMIN or TOKEN the role
+  can probably also replace the file's content (not tested). Only ON UNLINK
+  DELETE checks a privilege (DELETE). DB2 requires a *link privilege*
+  (`dlfm grant link privilege on dir ...`), off for everyone until granted;
+  our `datalink.access` lists `REFERENCES` as "not implemented yet". Proposal:
+  require REFERENCES on the directory to link a file (superusers excepted?),
+  and maybe also that the file's OS owner matches the role (ident) unless
+  granted.
+- **Renaming directories breaks INTEGRITY ALL.** Linked files are immutable,
+  but the directories they are in are not: their owner can rename or move a
+  directory, and the linked files with it. DB2's file system filter refuses
+  to rename directories with linked files. Options: document it; make the
+  datalinker set the append-only flag (`chattr +a`) on directories with
+  linked files (entries can be added, not removed or renamed); a check in
+  Reconcile.
 - **Backups by path.** `file_backup()` checks the backup with `-f` and copies
   with `cp -a`, both by path: the last place where a symlink put in place
   between the check and the copy is followed. An interrupted copy also
@@ -56,27 +76,46 @@ Compared with other implementations
 -----------------------------------
 
 From [darold/datalink](https://github.com/darold/datalink) (README and its
-PgConf Asia 2019 talk, which also summarises DB2 Data Links):
+PgConf Asia 2019 talk) and the IBM *DB2 Data Links Manager Administration
+Guide and Reference* (version 8, 2002):
 
-- **Reconcile.** DB2 has a RECONCILE utility, and darold plans a "Datalink
-  reconciler": after the database is restored to an earlier point in time,
-  datalinks refer to older tokens, while `dl_linked_files` and the files
-  (owner, mode, immutable flag, which version is in place) may not match.
-  A `datalink.reconcile()` (or `dlfs reconcile`) could compare and report,
-  and relink where needed. We keep all versions as `path#token`, so the
-  files are there to restore.
+- **Reconcile.** DB2 has RECONCILE (and `db2_recon_aid`), and darold plans a
+  "Datalink reconciler": after the database (or the file system) is restored
+  to an earlier point in time, datalinks refer to older tokens, while
+  `dl_linked_files` and the files (owner, mode, immutable flag, which version
+  is in place) may not match. DB2 rules, per linked file:
+  RECOVERY NO: file missing, or (WRITE BLOCKED) size or mtime changed since
+  linking: the datalink is set to NULL. RECOVERY YES: if missing or changed,
+  the linked version is restored from the backup, a changed file is kept as
+  `.MOD`. Unlinked files are not checked. Everything is written to an
+  exception report. A `datalink.reconcile()` (or `dlfs reconcile`) could do
+  the same: we keep all versions as `path#token`, and store size and mtime.
 - **Retention of versions.** Backups and recovery copies are never deleted.
-  darold has `dl_keep_max_copies`. A per directory or per column limit, or a
-  purge of versions no longer referenced, would keep disks from filling up.
+  darold has `dl_keep_max_copies`. DB2 keeps backups of linked files as long
+  as one of the retained database backups (`num_db_backups`) may need them,
+  and for `dl_time_drop` days after DROP DATABASE: retention tied to the
+  database's point in time recovery window. Either would keep disks from
+  filling up.
+- **Backups on the same file system.** Our backups are next to the files
+  (`path#token`), so a lost disk loses both. DB2 archives to a separate
+  archive area (another disk, or an archive server), and recommends keeping
+  it on a different file system. An optional archive directory or command?
 - **Lost updates.** Two sessions can each take a write path from the same
   version; the one that links last wins, silently dropping the other's
-  changes. DB2's REQUIRING TOKEN FOR UPDATE ties the update to the token used
-  to open the file. To check: does `dl_file_done()` (or the trigger) refuse
-  a new copy whose base version (`oldlink`) is no longer the linked one?
-- **Write token while the transaction is open.** DB2: an expired write token
-  is still valid as long as its transaction is open. Here, with a TTL above
-  `'0'`, FUSE refuses the write once the TTL has passed, even in an open
-  transaction.
+  changes. In DB2 a write token in use is a *lock*: until DLNEWCOPY or
+  DLPREVIOUSCOPY, nobody else can write to the file, and with REQUIRING TOKEN
+  FOR UPDATE the same token must be given to DLNEWCOPY. Here: refuse
+  `dlurlpathwrite()` while another write of the same file is in progress,
+  or have `dl_file_done()` refuse a new copy whose base version (`oldlink`)
+  is no longer the linked one. To check what happens now.
+- **Write token expiry.** DB2: a write token must be used (first open for
+  write) within `dl_wt_iexpint` (default 60 s); once in use it stays valid
+  until the update is finished. Here, with a TTL above `'0'`, the token
+  expires after the TTL even while the file is being written and the
+  transaction is open.
+- **Lost write tokens.** DB2 has `dlfm list upd_in_progress` to show files
+  being updated and their write tokens. A view on `dl_new_files` (kinds e, f)
+  would do.
 
 
 - Statements after `main()` (`$|=1`, `our` initialisations such as `@wget`)
@@ -123,6 +162,8 @@ Suggestions from a review of `docs/`, not applied yet:
   and `@` are accepted too), DB2 uses `;`.
 - `docs/recovery.md`: point-in-time recovery of the database and the files
   (what to do after restoring the database, see Reconcile).
+- `docs/transactions.md`: we apply changes after the commit (two stages);
+  DB2's file manager takes part in the transaction itself.
 - `docs/transactions.md`: concurrency: copy on write, readers are not
   blocked, what happens with concurrent writers (see Lost updates).
 - Typos: "deamon", "potentionally", "certrain", "beeing", "commited",
