@@ -286,13 +286,14 @@ sub main() {
         unless($config{disable_purge}) { purge_files(); }
 
         unless($config{disable_locks}) { # this is to make datalink.commit() work
-            # Let a waiting datalink.commit() have the lock for a moment.
-            # Lock 2 is held while we do not hold lock 1, so commit() can
-            # tell when we have lock 1 again and wait for the next full round.
+            # End of a round: hold lock 2 instead of lock 1 until the next
+            # round starts, so a waiting datalink.commit() can have lock 1
+            # meanwhile, and can tell (by lock 2) when we have it again.
+            # This is also while idle below, so that commit() only waits
+            # for us to wake up (its NOTIFY does that), not for the idle
+            # time to run out.
             $dbh->do("select pg_advisory_lock($lockid2)");
             $dbh->do("select pg_advisory_unlock($lockid)");
-            $dbh->do("select pg_advisory_lock($lockid)");
-            $dbh->do("select pg_advisory_unlock($lockid2)");
 	    $dbh->commit();
 	}
 
@@ -310,6 +311,12 @@ sub main() {
                 } 
             }
         }
+
+        unless($config{disable_locks}) { # start of the next round
+            $dbh->do("select pg_advisory_lock($lockid)");
+            $dbh->do("select pg_advisory_unlock($lockid2)");
+	    $dbh->commit();
+	}
 	queryOrDie('atime');
 	$dbh->commit();
     } # forever loop
