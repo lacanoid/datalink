@@ -52,8 +52,32 @@ Function
 - **Numeric uid/gid (`own`) in `info`.** Not used for restoring any more,
   being considered for removal.
 
-Code cleanup
-------------
+Compared with other implementations
+-----------------------------------
+
+From [darold/datalink](https://github.com/darold/datalink) (README and its
+PgConf Asia 2019 talk, which also summarises DB2 Data Links):
+
+- **Reconcile.** DB2 has a RECONCILE utility, and darold plans a "Datalink
+  reconciler": after the database is restored to an earlier point in time,
+  datalinks refer to older tokens, while `dl_linked_files` and the files
+  (owner, mode, immutable flag, which version is in place) may not match.
+  A `datalink.reconcile()` (or `dlfs reconcile`) could compare and report,
+  and relink where needed. We keep all versions as `path#token`, so the
+  files are there to restore.
+- **Retention of versions.** Backups and recovery copies are never deleted.
+  darold has `dl_keep_max_copies`. A per directory or per column limit, or a
+  purge of versions no longer referenced, would keep disks from filling up.
+- **Lost updates.** Two sessions can each take a write path from the same
+  version; the one that links last wins, silently dropping the other's
+  changes. DB2's REQUIRING TOKEN FOR UPDATE ties the update to the token used
+  to open the file. To check: does `dl_file_done()` (or the trigger) refuse
+  a new copy whose base version (`oldlink`) is no longer the linked one?
+- **Write token while the transaction is open.** DB2: an expired write token
+  is still valid as long as its transaction is open. Here, with a TTL above
+  `'0'`, FUSE refuses the write once the TTL has passed, even in an open
+  transaction.
+
 
 - Statements after `main()` (`$|=1`, `our` initialisations such as `@wget`)
   never run, as `main()` does not return.
@@ -89,5 +113,17 @@ Suggestions from a review of `docs/`, not applied yet:
   only regular files without other hard links), `pg_dlfuse.service`.
 - `docs/datalinker_states.gv`: missing ERROR → UNLINK.
 - `docs/access.md`: broken link `(Datalink File Filter)[dlff.md]`.
+- `docs/caveats.md` or `docs/access.md`: a table of the standard's syntax
+  (READ PERMISSION FS | DB, WRITE PERMISSION FS | BLOCKED | ADMIN
+  [NOT] REQUIRING TOKEN FOR UPDATE) next to ours (READ ACCESS, WRITE ACCESS
+  FS | BLOCKED | ADMIN | TOKEN), so DB2 users find their way.
+- `docs/caveats.md`: DLREPLACECONTENT takes any URL as the source (also from
+  the web); the standard only allows the target's name plus a suffix of up to
+  20 characters. Tokens are embedded in paths with `~` (`;`, `,`, `_`, `:`
+  and `@` are accepted too), DB2 uses `;`.
+- `docs/recovery.md`: point-in-time recovery of the database and the files
+  (what to do after restoring the database, see Reconcile).
+- `docs/transactions.md`: concurrency: copy on write, readers are not
+  blocked, what happens with concurrent writers (see Lost updates).
 - Typos: "deamon", "potentionally", "certrain", "beeing", "commited",
   "authetication", "inludes".
