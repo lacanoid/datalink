@@ -752,13 +752,16 @@ sub file_backup_recover {
             return;
         }
         if(-f $path_backup) {
+            # -T: treat $path as a file even if it is (now) a symlink to a
+            # directory, instead of moving or linking into that directory
+            # (GNU coreutils; BSD mv and ln on macOS have no -T)
             if($move) {
                 log_info('REPLACE',$path);
-                sys("mv","-f",$path_backup,$path);
+                sys("mv",($macOS?"-f":"-fT"),$path_backup,$path);
             }
             else {
                 log_info('RECOVER',$path);
-                sys("ln","-f",$path_backup,$path);
+                sys("ln",($macOS?"-f":"-fT"),$path_backup,$path);
             }
         } else {
             log_err("NO BACKUP","File not found:$path_backup");

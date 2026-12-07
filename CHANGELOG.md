@@ -46,6 +46,7 @@ Version 0.26
 - `curl_perform()` also allows `ftps:` URLs
 - datalinker checks the prefix file: lines which are not usable prefixes (relative, /, //, . or .., white space, control characters, % or *) are reported and ignored, # starts a comment
 - datalinker masks tokens in its log output (all but the first 4 hex digits), also in output of commands it runs and in warnings; debug output (-t) is not masked
+- datalinker uses `mv -T` and `ln -T` to put new copies in place, so a symlink to a directory in place of the file is replaced, not followed
 - `pg_dlfuse.service` no longer repeats the `-f -o allow_other` options which `pg_dlfuse` always sets itself
 
 Version 0.25
