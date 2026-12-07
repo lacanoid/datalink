@@ -3,7 +3,7 @@ Open items
 
 Open items from the review of `datalink.sql`, `bin/pg_datalinker` and
 `pg_dlfuse.c` (December 2026). What has been fixed is in
-[CHANGELOG.md](CHANGELOG.md), version 0.26.
+[CHANGELOG.md](../CHANGELOG.md), version 0.26.
 
 Security
 --------
