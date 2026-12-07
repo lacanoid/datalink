@@ -474,7 +474,9 @@ sub file_stat {
         'rdev'=>$s[6],'size'=>$s[7],
         'atime'=>$s[8],'mtime'=>$s[9],'ctime'=>$s[10],
         'blksize'=>$s[11],'blocks'=>$s[12],
-        'owner'=>getpwuid($s[4]),'group'=>getgrgid($s[5])
+        # scalar(): in list context these return a list of fields, which
+        # would scramble the hash (and set owner to "group" for unknown uids)
+        'owner'=>scalar(getpwuid($s[4])),'group'=>scalar(getgrgid($s[5]))
     };
 }
 
@@ -511,7 +513,7 @@ sub file_link {
     } 
     
     my $r = { own => $s->{uid}.":".$s->{gid},
-	      owner => $s->{owner}.":".$s->{group},
+	      owner => file_owner_name($path,$s),
               mod => sprintf("%#o",$s->{mode} & 07777),
               lco => $opt->{lco},
               token => $opt->{token},
@@ -594,29 +596,53 @@ sub file_setown {
     }
 }
 
+# owner of a file as "user:group" names, to be restored with file_chown().
+# A uid or gid without a name on this machine is left out (e.g. "alice:"),
+# as numeric ids differ between machines, and will not be restored.
+sub file_owner_name {
+    my ($path,$s)=@_;
+    my $u = $s->{owner} // '';
+    my $g = $s->{group} // '';
+    if($u eq '') { log_err_only('NO USER NAME',"Owner uid $s->{uid} of '$path' has no user name, it will not be restored"); }
+    if($g eq '') { log_err_only('NO GROUP NAME',"Group gid $s->{gid} of '$path' has no group name, it will not be restored"); }
+    return "$u:$g";
+}
+
+# change owner and/or group of a file. $owner is "user", "user:group",
+# ":group" or "user:"; an empty or missing part is not changed.
+# Names are looked up on this machine (all digits is taken as a numeric id).
+# A name which does not exist is logged as an error and not changed.
 sub file_chown {
     my ($path,$owner)=@_;
-    if($owner=~/^([^:]+)(:(.+))?$/) {
-	my ($own,$grp)=($1,$3);
-	# -1 means: do not change. Note that uid 0 and gid 0 are valid values!
-	my ($uid,$gid)=(-1,-1);
-	if(defined($own)) { 
-	    $uid = ($own=~/^\d+$/) ? $own : (getpwnam($own))[2]; 
-	    $uid = -1 unless defined($uid);
-	}
-	if(defined($grp)) { 
-	    $gid = ($grp=~/^\d+$/) ? $grp : (getgrnam($grp))[2]; 
-	    $gid = -1 unless defined($gid);
-	}
-	log_info('CHOWN',["($owner)->($uid:$gid)"]);
-	if($opt_I) {
-	    if( $uid != -1 || $gid != -1 ) {
-		if(!chown( $uid,$gid,$path )) { perror($path); }
-	    }
-	    return;
-	}
-	sys("chown","--",$owner,$path);
+    unless(defined($owner) && $owner=~/^([^:]*)(?::([^:]*))?$/) {
+        log_err_only('BAD OWNER',"Cannot parse owner '".($owner//'')."' for '$path'");
+        return;
     }
+    my ($own,$grp)=($1,$2);
+    # -1 means: do not change. Note that uid 0 and gid 0 are valid values!
+    my ($uid,$gid)=(-1,-1);
+    if(defined($own) && $own ne '') {
+        $uid = ($own=~/^\d+$/) ? $own : scalar(getpwnam($own));
+        unless(defined($uid)) {
+            log_err_only('NO USER',"User '$own' does not exist, owner of '$path' not changed");
+            $uid = -1;
+        }
+    }
+    if(defined($grp) && $grp ne '') {
+        $gid = ($grp=~/^\d+$/) ? $grp : scalar(getgrnam($grp));
+        unless(defined($gid)) {
+            log_err_only('NO GROUP',"Group '$grp' does not exist, group of '$path' not changed");
+            $gid = -1;
+        }
+    }
+    if($uid == -1 && $gid == -1) { return; }
+    log_info('CHOWN',["($owner)->($uid:$gid)"]);
+    if($opt_I) {
+        if(!chown( $uid,$gid,$path )) { perror($path); }
+        return;
+    }
+    # resolved ids only, as "alice:" would mean alice's login group to chown(1)
+    sys("chown","--",($uid == -1 ? '' : $uid).($gid == -1 ? '' : ":$gid"),$path);
 }
 
 sub file_chmod {
@@ -808,6 +834,12 @@ sub log_msg {
 sub log_err {
     my ($txt,$data)=@_;
     push @err,[$txt,$data];
+    log_err_only($txt,$data);
+}
+
+# log an error which does not make the current job fail
+sub log_err_only {
+    my ($txt,$data)=@_;
     print STDERR "ERROR:$txt:".(ref($data)?$json->pretty->encode($data):$data)."\n";
 }
 
