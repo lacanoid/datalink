@@ -30,6 +30,23 @@ Version 0.26
 - datalinker does not restore SUID sticky bits. This is to prevent db superuser from compromising the system by making SUID files.
 - `datalink.modlco()` improvements
 - bunch of bugfixes suggested by claude
+- `pg_dlfuse` refuses read-only opens with `O_TRUNC`, so a read token cannot be used to truncate a file
+- `dl_authorize()` no longer accepts expired read tokens from `datalink.insight`, even before `dl_vacuum()` removes them
+- datalinker marks jobs without a token as ERROR instead of retrying them forever
+- `datalink.commit()` now waits for a full datalinker round which started after the commit, so it no longer returns before the changes are applied
+- `datalink.commit()` raises an exception if the datalinker stopped (or was restarted) while it was waiting
+- linking a file with setuid, setgid or sticky bits shows a warning, as the datalinker does not restore them
+- `pg_dlfuse` authorizes writes in a transaction which is committed only once the file is open, so a failed open no longer uses up a write token
+- datalinker `log_fatal` prints its data with a newline, to STDERR
+- datalinker restores file owners by name only, and logs an error when a saved user or group name no longer exists. Owners with no name are no longer recorded as "group" (a `file_stat()` bug), and "user:" no longer means the user's login group with `chown(1)`
+- datalinker purges DLURLPATHWRITE files with TTL 0 once their transaction has committed (also ones opened for writing), and leaves the files of a transaction alone until its link jobs are done
+- datalinker gives READ ACCESS DB directories mode 0550 (new setting dir_mode), so they stay searchable
+- `modlco()` can change a column with values from INTEGRITY NONE to SELECTIVE, checking that all referenced files exist
+- `curl_perform()` also allows `ftp:` and `sftp:` URLs (no redirects). SFTP host keys are checked against `datalink.curl_ssh_known_hosts`, by default `~/.ssh/known_hosts` of the server's OS user
+- `curl_perform()` also allows `ftps:` URLs
+- datalinker checks the prefix file: lines which are not usable prefixes (relative, /, //, . or .., white space, control characters, % or *) are reported and ignored, # starts a comment
+- datalinker masks tokens in its log output (all but the first 4 hex digits), also in output of commands it runs and in warnings; debug output (-t) is not masked
+- `pg_dlfuse.service` no longer repeats the `-f -o allow_other` options which `pg_dlfuse` always sets itself
 
 Version 0.25
 ------------

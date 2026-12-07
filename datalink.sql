@@ -640,6 +640,16 @@ begin
                   detail = format('file "%s" is neither file nor directory, but "%s"',
                                   file_path,fstat->>'typ');
  end if;
+ -- warn about setuid, setgid and sticky bits, which the datalinker does not restore
+ if ((fstat->>'mode')::integer & 3584) <> 0 then
+      raise warning 'DATALINK WARNING - linked file has setuid, setgid or sticky bits' 
+            using detail = format('file "%s" has mode %s%s%s%s',file_path,
+                                  ((fstat->>'mode')::integer >> 9) & 7,
+                                  ((fstat->>'mode')::integer >> 6) & 7,
+                                  ((fstat->>'mode')::integer >> 3) & 7,
+                                  (fstat->>'mode')::integer & 7),
+                  hint = 'the datalinker removes these bits, at the latest when the file is unlinked, and does not restore them';
+ end if;
  -- check for DELETE privilege
  if lco.on_unlink = 'DELETE' then
    select relowner into my_owner from pg_class where oid = my_regclass;
@@ -1792,13 +1802,19 @@ unless(defined($r)) {
   # -------- which protocols may be used? --------
   # data: and foreign file: URLs are handled above without curl, and local
   # file: URLs have been authorized (dl_url_authorize). Whatever else is left
-  # must be http or https, even if curl groks ftp, gopher, dict, ldap, smb...
-  # This is also enforced by curl itself (CURLOPT_PROTOCOLS, bit masks:
-  # HTTP=1, HTTPS=2, FILE=1024), including after redirects.
+  # must be http, https, ftp, ftps or sftp, even if curl groks gopher, dict,
+  # ldap, smb... This is also enforced by curl itself (CURLOPT_PROTOCOLS, bit
+  # masks: HTTP=1, HTTPS=2, FTP=4, FTPS=8, SFTP=32, FILE=1024), including
+  # after redirects. Web URLs may only be redirected to web URLs; ftp, ftps
+  # and sftp not at all.
   my ($protocols,$redir_protocols);
   if($url=~m|^file:|i)        { $protocols=1024; $redir_protocols=0; }
   elsif($url=~m|^https?://|i) { $protocols=1|2;  $redir_protocols=1|2; }
+  elsif($url=~m|^ftp://|i)    { $protocols=4;    $redir_protocols=0; }
+  elsif($url=~m|^ftps://|i)   { $protocols=8;    $redir_protocols=0; }
+  elsif($url=~m|^sftp://|i)   { $protocols=32;   $redir_protocols=0; }
   else { elog(ERROR,"DATALINK EXCEPTION - unsupported URL scheme\nURL: $url\n"); }
+  my $is_web = ($protocols & (1|2)) ? 1 : 0;
 
   # optional allow list for web URLs: a regular expression in the setting
   # datalink.curl_allow, e.g. '^https://(www\.)?example\.org/'
@@ -1825,6 +1841,14 @@ unless(defined($r)) {
   $curl->setopt(CURLOPT_HEADER,$head?1:0);
   $curl->setopt(CURLOPT_PROTOCOLS, $protocols);
   $curl->setopt(CURLOPT_REDIR_PROTOCOLS, $redir_protocols);
+  if($protocols==32) {
+    # check the server's host key: without a known_hosts file libcurl
+    # accepts any host key. Setting datalink.curl_ssh_known_hosts, default
+    # ~/.ssh/known_hosts of the server's OS user. Unknown hosts are refused.
+    my $kh = $guc->('datalink.curl_ssh_known_hosts',
+                    (getpwuid($>))[7].'/.ssh/known_hosts');
+    $curl->setopt(CURLOPT_SSH_KNOWNHOSTS, $kh);
+  }
   $curl->setopt(CURLOPT_FOLLOWLOCATION, 1);
   $curl->setopt(CURLOPT_MAXREDIRS, 5);
   $curl->setopt(CURLOPT_CONNECTTIMEOUT, 5);
@@ -1864,8 +1888,10 @@ unless(defined($r)) {
   $r{ok} = ($retcode==0)?'t':'f';
   $r{rc} = $retcode;
   if(!$r{rc}) { 
+    # HTTP status, or the last FTP reply (226, 213...), or SFTP status (0):
+    # only an HTTP status tells success apart, ftp(s) and sftp rely on retcode
     $r{rc} = $curl->getinfo(CURLINFO_HTTP_CODE); 
-    if(!($r{rc} ==  0 || ( $r{rc} >= 200 && $r{rc} <= 299 ))) { $r{ok} = 'f'; }
+    if($is_web && !($r{rc} ==  0 || ( $r{rc} >= 200 && $r{rc} <= 299 ))) { $r{ok} = 'f'; }
   }
   if(!defined($filename)) {
     if($head) { $r{body} = $response_header; }
@@ -2048,6 +2074,7 @@ declare
  rb1 boolean;
  fn1 datalink.file_path;
  tok1 datalink.dl_token;
+ ex record;
 begin
  select into co * from datalink.dl_columns
   where regclass = my_regclass and column_name = my_column_name; 
@@ -2089,7 +2116,9 @@ begin
       my_column_name,cast(my_regclass as text),my_column_name);
     execute e into n;
     if n > 0 then
-      perform datalink.require_datalinker(0);
+      if old_options.integrity = 'ALL' or new_options.integrity = 'ALL' then
+        perform datalink.require_datalinker(0);
+      end if;
       perform atttypmod from pg_attribute
         where attrelid=my_regclass and attname=my_column_name
           for update of pg_attribute;
@@ -2126,6 +2155,24 @@ begin
                          hint = 'make sure you are using a file: URL scheme';
               end if; -- has url
             end if; -- local file
+          end loop;
+        elsif old_options.integrity = 'NONE' and new_options.integrity = 'SELECTIVE' then
+          -- check that referenced files and web resources exist
+          e := format('select %I as link from %s where %I is not null',
+                      my_column_name,cast(my_regclass as text),my_column_name);
+          for obj in execute e
+          loop
+            if dlurlcomplete(obj.link) is not null then
+              ex := datalink.dl_datalink_exists(obj.link);
+              if not ex.ok then
+                raise exception e'DATALINK EXCEPTION - referenced file does not exist\nURL:  %',ex.url 
+                      using errcode = 'HW003', 
+                            detail = case when ex.rc is null then ex.error
+                                     else format('CURL error %s - %s',ex.rc,ex.error) end,
+                            hint = format('column %s.%I contains datalinks which reference files that do not exist',
+                                          cast(my_regclass as text),my_column_name);
+              end if;
+            end if;
           end loop;
         else 
           raise exception 'DATALINK EXCEPTION' 
@@ -2528,6 +2575,7 @@ begin
    select mypath from datalink.insight
     where read_token=t::datalink.dl_token
       and link_token=f.token
+      and (expires is null or expires > now())
     union select path from datalink.dl_new_files
     where token=t::datalink.dl_token
       and (oldlink::jsonb->>'b')::datalink.dl_token=f.token
@@ -3299,12 +3347,35 @@ grant select on dl_status to public;
 
 --------------------------------------------------------------- ---------------
 CREATE PROCEDURE commit() language plpgsql as $$
+declare
+  linker_pid integer;
 begin
   perform datalink.require_datalinker(-1);
+  select pid from datalink.status into linker_pid;
   notify "datalink.linker_jobs"; 
   commit;
+  -- The datalinker holds lock 1 while it works and lets go of it briefly
+  -- after each round, holding lock 2 meanwhile. The round we first get
+  -- lock 1 after may have looked for jobs before our commit, so wait for
+  -- the next full round as well:
+  -- end of the current round
   perform pg_advisory_lock(x'41444154494c4b4e'::bigint);
   perform pg_advisory_unlock(x'41444154494c4b4e'::bigint);
+  -- the datalinker has lock 1 again (it releases lock 2 only then)
+  perform pg_advisory_lock(x'41444154494c4b4f'::bigint);
+  perform pg_advisory_unlock(x'41444154494c4b4f'::bigint);
+  -- end of a full round, which started after our commit
+  perform pg_advisory_lock(x'41444154494c4b4e'::bigint);
+  perform pg_advisory_unlock(x'41444154494c4b4e'::bigint);
+  -- A datalinker which exits releases its locks, so check that the same
+  -- datalinker is still running: if it stopped (or was restarted) while
+  -- we waited, the changes may not have been applied yet.
+  if not exists (select 1 from datalink.status where pid = linker_pid) then
+    raise exception 'DATALINK EXCEPTION - datalinker stopped' 
+          using errcode = '57050',
+                detail = 'The datalinker process stopped while waiting for it to apply changes. They are committed and will be applied when it runs again.',
+                hint = 'Make sure that pg_datalinker is running. Perhaps "dlfs start"?';
+  end if;
 end
 $$;
 COMMENT ON PROCEDURE commit() 

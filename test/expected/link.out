@@ -147,7 +147,7 @@ update datalink.columns
 ERROR:  DATALINK EXCEPTION
 DETAIL:  Invalid link control options (101)
 HINT:  see table datalink.link_control_options for valid link control options
-CONTEXT:  PL/pgSQL function datalink.modlco(regclass,name,datalink.dl_lco) line 34 at RAISE
+CONTEXT:  PL/pgSQL function datalink.modlco(regclass,name,datalink.dl_lco) line 35 at RAISE
 SQL statement "SELECT datalink.modlco(regclass(old.table_name),old.column_name,my_lco)"
 PL/pgSQL function dl_trigger_columns() line 28 at PERFORM
 select * from columns;
@@ -248,7 +248,7 @@ PATH:  /var/www/datalink/installcheck/test4.txt
 ROLE:  root
 DETAIL:  delete permission for table owner is required on directory
 HINT:  add appropriate entry in table datalink.access
-CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 45 at RAISE
+CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 55 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
 PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 72 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
@@ -277,7 +277,7 @@ HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 ERROR:  DATALINK EXCEPTION
 DETAIL:  Cannot change link control options; 1 non-null values present in column "link"
 HINT:  Perhaps you can "truncate public.my_table4"
-CONTEXT:  PL/pgSQL function datalink.modlco(regclass,name,datalink.dl_lco) line 93 at RAISE
+CONTEXT:  PL/pgSQL function datalink.modlco(regclass,name,datalink.dl_lco) line 114 at RAISE
 SQL statement "SELECT datalink.modlco(regclass(old.table_name),old.column_name,my_lco)"
 PL/pgSQL function dl_trigger_columns() line 28 at PERFORM
 delete from datalink.access where dirpath='/var/www/datalink/' and privilege_type='DELETE' and grantee=current_role;
@@ -298,7 +298,7 @@ HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 ERROR:  DATALINK EXCEPTION - invalid datalink construction
 DETAIL:  column public.efiles1.file contains datalinks which reference non local files
 HINT:  make sure you are using a file: URL scheme
-CONTEXT:  PL/pgSQL function datalink.modlco(regclass,name,datalink.dl_lco) line 84 at RAISE
+CONTEXT:  PL/pgSQL function datalink.modlco(regclass,name,datalink.dl_lco) line 87 at RAISE
 SQL statement "SELECT datalink.modlco(regclass(old.table_name),old.column_name,my_lco)"
 PL/pgSQL function dl_trigger_columns() line 28 at PERFORM
 delete from efiles1 where not datalink.is_local(file);
@@ -309,7 +309,7 @@ HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 ERROR:  DATALINK EXCEPTION - invalid datalink construction
 DETAIL:  column public.efiles1.file contains datalinks which are missing tokens
 HINT:  update them with DLPREVIOUSCOPY() to assign tokens
-CONTEXT:  PL/pgSQL function datalink.modlco(regclass,name,datalink.dl_lco) line 72 at RAISE
+CONTEXT:  PL/pgSQL function datalink.modlco(regclass,name,datalink.dl_lco) line 75 at RAISE
 SQL statement "SELECT datalink.modlco(regclass(old.table_name),old.column_name,my_lco)"
 PL/pgSQL function dl_trigger_columns() line 28 at PERFORM
 update efiles1 set file=dlpreviouscopy(file);

@@ -2,8 +2,9 @@
 # pg_datalinker - SQL/MED datalinker daemon
 # version 0.26 by lacanoid@ljudmila.org
 
-our $version="0.26.1111";
-our $lockid=0x41444154494c4b4e; # "DATALINK" as ASCII
+our $version="0.26.1207";
+our $lockid=0x41444154494c4b4e; # "DATALINK" as ASCII, held while working
+our $lockid2=$lockid+1;         # "DATALINO", held between rounds, see datalink.commit()
 
 use strict;
 use DBI;
@@ -47,7 +48,8 @@ our %config = (
     dsn => 'dbi:Pg:service=pg_datalink',
     group => 'www-data',
     owner => 'postgres',
-    db_mode => '0440',
+    db_mode => '0440',   # for READ ACCESS DB files
+    dir_mode => '0550',  # for READ ACCESS DB directories, which must stay searchable
     prefix_file => "/etc/postgresql-common/pg_datalinker.prefix",
     prefix => ["/var/www/datalink/"],
     disable_locks => 0,  # do not use advisory locks (support for datalink.commit())
@@ -97,6 +99,8 @@ sub main() {
 	STDERR->autoflush(1);
     }
     my $ready;
+    # warnings, e.g. DBI errors, can contain tokens as well
+    $SIG{__WARN__} = sub { print STDERR anon($_[0]); };
 
     #---------------------------------------
     # open database
@@ -185,9 +189,18 @@ sub main() {
         'purge_get'=>$dbh->prepare(q{
           select pg_xact_status(txid) as state, kind, path 
             from dl_new_files af
-           where kind in ('t','w','e','v') 
+           where kind in ('t','w','e','f','v') 
              and pg_xact_status(txid) is distinct from 'in progress'
-             and not ( kind = 'e' and pg_xact_status(txid) = 'committed' )
+             -- DLURLPATHWRITE files with a TTL stay until they expire
+             -- (dl_vacuum() then makes them 'v'), with TTL 0 only until
+             -- their transaction ends
+             and not ( kind in ('e','f') and pg_xact_status(txid) = 'committed'
+                       and expires is not null )
+             -- leave the files of a transaction alone until its link
+             -- jobs are done (a new copy is moved into place by them)
+             and not exists ( select 1 from dl_linked_files lf
+                               where lf.txid = af.txid
+                                 and lf.state in ('LINK','UNLINK') )
            order by txid for update of af
         }),
         'purge_delete'=>$dbh->prepare(q{ delete from dl_new_files where path = $1 })
@@ -207,12 +220,17 @@ sub main() {
             if(!$sleepy) {
                 while(my $data = $q{jobs_get}->fetchrow_hashref) {
                     if(!$data->{path}) { 
-                        log_err("INPUT","No path in ",$data);
-			next; 
+                        # cannot happen (path is the primary key), and without a
+                        # path there is no row to update: stop instead of spinning
+                        log_fatal("No path in job ".$json->encode($data));
                     }
                     if(!$data->{token}) { 
                         log_err("INPUT","No token in ",$data);
-			next; 
+                        # mark as ERROR, otherwise jobs_get returns this row forever
+                        queryOrDie('job_set',$data->{path},'ERROR',undef,to_json([{code=>'NO TOKEN'}]));
+                        queryOrDie('err++');
+                        $dbh->commit();
+                        next; 
                     }
 
                     my $path = $data->{path}; 
@@ -268,8 +286,13 @@ sub main() {
         unless($config{disable_purge}) { purge_files(); }
 
         unless($config{disable_locks}) { # this is to make datalink.commit() work
+            # Let a waiting datalink.commit() have the lock for a moment.
+            # Lock 2 is held while we do not hold lock 1, so commit() can
+            # tell when we have lock 1 again and wait for the next full round.
+            $dbh->do("select pg_advisory_lock($lockid2)");
             $dbh->do("select pg_advisory_unlock($lockid)");
             $dbh->do("select pg_advisory_lock($lockid)");
+            $dbh->do("select pg_advisory_unlock($lockid2)");
 	    $dbh->commit();
 	}
 
@@ -316,7 +339,7 @@ sub purge_files {
             if($stat->{inode}) {
                 if($stat->{owner} eq $config{owner}) {
                     log_info('PURGE',"$kind,$state,$path");
-                    if($state eq 'aborted' || ($state eq 'committed' && $kind=~/[tv]/)) {
+                    if($state eq 'aborted' || ($state eq 'committed' && $kind=~/[tvef]/)) {
 			file_delete($path); $di++;
 		    }
                 } else {
@@ -361,13 +384,35 @@ sub config_load {
     } else { log_fatal("config.prefix_file not set"); }
     config_check();
 }
-# check if configuration is valid
+# check if configuration is valid: keep valid prefixes, report the others.
+# Empty lines and lines starting with # are skipped.
 sub config_check {
-    my $p1 = [];
+    my @p1; my %seen;
     for my $prefix (@{$config{prefix}}) {
-        if($prefix) { push @$p1,$prefix; }
+        next if !defined($prefix) || $prefix eq '' || $prefix =~ /^#/;
+        my $why;
+        if($prefix =~ /^\s|\s$/)               { $why = 'leading or trailing white space'; }
+        elsif($prefix =~ /[[:cntrl:]]/)         { $why = 'control characters'; }
+        elsif($prefix !~ m|^/|)                 { $why = 'not an absolute path'; }
+        elsif($prefix =~ m|^/+$|)               { $why = 'the root directory cannot be a prefix'; }
+        elsif($prefix =~ m|//|)                 { $why = 'empty path component (//)'; }
+        elsif($prefix =~ m{(^|/)\.\.?(/|$)})    { $why = '. or .. path component'; }
+        elsif($prefix =~ m|[%*]|)               { $why = 'characters % or *'; }
+        if($why) {
+            log_err_only('PREFIX',"Ignoring prefix '$prefix' in $config{prefix_file}: $why");
+            next;
+        }
+        next if $seen{$prefix}++;
+        if($prefix !~ m|/$|) {
+            log_msg('WARNING:PREFIX',"Prefix '$prefix' does not end with '/', the database will not link files in it");
+        }
+        unless(-d $prefix) {
+            log_msg('WARNING:PREFIX',"Prefix '$prefix' is not an existing directory");
+        }
+        push @p1,$prefix;
     }
-    $config{prefix}=$p1;
+    unless(@p1) { log_err_only('PREFIX',"No valid prefixes in $config{prefix_file}"); }
+    $config{prefix}=\@p1;
 }
 # config list [refixes]
 sub config_list {
@@ -463,7 +508,9 @@ sub file_stat {
         'rdev'=>$s[6],'size'=>$s[7],
         'atime'=>$s[8],'mtime'=>$s[9],'ctime'=>$s[10],
         'blksize'=>$s[11],'blocks'=>$s[12],
-        'owner'=>getpwuid($s[4]),'group'=>getgrgid($s[5])
+        # scalar(): in list context these return a list of fields, which
+        # would scramble the hash (and set owner to "group" for unknown uids)
+        'owner'=>scalar(getpwuid($s[4])),'group'=>scalar(getgrgid($s[5]))
     };
 }
 
@@ -500,7 +547,7 @@ sub file_link {
     } 
     
     my $r = { own => $s->{uid}.":".$s->{gid},
-	      owner => $s->{owner}.":".$s->{group},
+	      owner => file_owner_name($path,$s),
               mod => sprintf("%#o",$s->{mode} & 07777),
               lco => $opt->{lco},
               token => $opt->{token},
@@ -551,7 +598,8 @@ sub file_read_access_db {
         if(defined($config{group})) { file_chown($path,$config{owner}.':'.$config{group}); } 
         else { file_chown($path,$config{owner}); }
     }
-    if(defined($config{db_mode})) { file_chmod($path,$config{db_mode}); }
+    my $mode = (-d $path) ? $config{dir_mode} : $config{db_mode};
+    if(defined($mode)) { file_chmod($path,$mode); }
 }
 
 sub file_restore {
@@ -583,29 +631,53 @@ sub file_setown {
     }
 }
 
+# owner of a file as "user:group" names, to be restored with file_chown().
+# A uid or gid without a name on this machine is left out (e.g. "alice:"),
+# as numeric ids differ between machines, and will not be restored.
+sub file_owner_name {
+    my ($path,$s)=@_;
+    my $u = $s->{owner} // '';
+    my $g = $s->{group} // '';
+    if($u eq '') { log_err_only('NO USER NAME',"Owner uid $s->{uid} of '$path' has no user name, it will not be restored"); }
+    if($g eq '') { log_err_only('NO GROUP NAME',"Group gid $s->{gid} of '$path' has no group name, it will not be restored"); }
+    return "$u:$g";
+}
+
+# change owner and/or group of a file. $owner is "user", "user:group",
+# ":group" or "user:"; an empty or missing part is not changed.
+# Names are looked up on this machine (all digits is taken as a numeric id).
+# A name which does not exist is logged as an error and not changed.
 sub file_chown {
     my ($path,$owner)=@_;
-    if($owner=~/^([^:]+)(:(.+))?$/) {
-	my ($own,$grp)=($1,$3);
-	# -1 means: do not change. Note that uid 0 and gid 0 are valid values!
-	my ($uid,$gid)=(-1,-1);
-	if(defined($own)) { 
-	    $uid = ($own=~/^\d+$/) ? $own : (getpwnam($own))[2]; 
-	    $uid = -1 unless defined($uid);
-	}
-	if(defined($grp)) { 
-	    $gid = ($grp=~/^\d+$/) ? $grp : (getgrnam($grp))[2]; 
-	    $gid = -1 unless defined($gid);
-	}
-	log_info('CHOWN',["($owner)->($uid:$gid)"]);
-	if($opt_I) {
-	    if( $uid != -1 || $gid != -1 ) {
-		if(!chown( $uid,$gid,$path )) { perror($path); }
-	    }
-	    return;
-	}
-	sys("chown","--",$owner,$path);
+    unless(defined($owner) && $owner=~/^([^:]*)(?::([^:]*))?$/) {
+        log_err_only('BAD OWNER',"Cannot parse owner '".($owner//'')."' for '$path'");
+        return;
     }
+    my ($own,$grp)=($1,$2);
+    # -1 means: do not change. Note that uid 0 and gid 0 are valid values!
+    my ($uid,$gid)=(-1,-1);
+    if(defined($own) && $own ne '') {
+        $uid = ($own=~/^\d+$/) ? $own : scalar(getpwnam($own));
+        unless(defined($uid)) {
+            log_err_only('NO USER',"User '$own' does not exist, owner of '$path' not changed");
+            $uid = -1;
+        }
+    }
+    if(defined($grp) && $grp ne '') {
+        $gid = ($grp=~/^\d+$/) ? $grp : scalar(getgrnam($grp));
+        unless(defined($gid)) {
+            log_err_only('NO GROUP',"Group '$grp' does not exist, group of '$path' not changed");
+            $gid = -1;
+        }
+    }
+    if($uid == -1 && $gid == -1) { return; }
+    log_info('CHOWN',["($owner)->($uid:$gid)"]);
+    if($opt_I) {
+        if(!chown( $uid,$gid,$path )) { perror($path); }
+        return;
+    }
+    # resolved ids only, as "alice:" would mean alice's login group to chown(1)
+    sys("chown","--",($uid == -1 ? '' : $uid).($gid == -1 ? '' : ":$gid"),$path);
 }
 
 sub file_chmod {
@@ -729,9 +801,18 @@ sub sys {
     my @args = @_;
     log_info("SYS",[@args]);
     $sysex = undef; $syserr=undef;
-    system(@args);
+    # output of the command (e.g. "cp: cannot stat '/x/y#token'") is
+    # collected and logged masked
+    my $out = '';
+    my $started = eval { run([@args], '<', \undef, '>&', \$out); 1 };
+    if(length($out)) { print STDERR anon($out); print STDERR "\n" unless $out=~/\n$/; }
 
-    if ($? == -1) {
+    if (!$started) {
+        $? = -1;
+        (my $e = $@) =~ s/ at \S+ line \d+\.?\s*$//;
+        $syserr = "failed to execute: ".anon($e);
+    }
+    elsif ($? == -1) {
         $syserr = "failed to execute: $!";
     }
     elsif ($? & 127) {
@@ -782,6 +863,16 @@ sub log_stack {
     }
 }
 
+# Mask tokens (UUIDs) in log output, so that the log does not give access to
+# files: only the first 4 hex digits are kept, to tell them apart. Debug
+# output (-t) is not masked.
+sub anon {
+    my ($s)=@_;
+    return $s unless defined($s);
+    $s =~ s/\b([[:xdigit:]]{4})[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}\b/$1****-****-****-****-************/g;
+    return $s;
+}
+
 sub log_debug {
     my ($txt,$data)=@_;
     if($opt_t) {
@@ -791,30 +882,36 @@ sub log_debug {
 
 sub log_msg {
     my ($txt,$data)=@_;
-    print "$txt:".(ref($data)?$json->encode($data):$data)."\n";
+    print anon("$txt:".(ref($data)?$json->encode($data):$data))."\n";
 }
 
 sub log_err {
     my ($txt,$data)=@_;
     push @err,[$txt,$data];
-    print STDERR "ERROR:$txt:".(ref($data)?$json->pretty->encode($data):$data)."\n";
+    log_err_only($txt,$data);
+}
+
+# log an error which does not make the current job fail
+sub log_err_only {
+    my ($txt,$data)=@_;
+    print STDERR anon("ERROR:$txt:".(ref($data)?$json->pretty->encode($data):$data))."\n";
 }
 
 sub log_info { if($opt_v) { log_msg(@_); } }
 
 sub perror {
     my ($txt)=@_;
-    if($!) { print STDERR "PERROR:$txt: $!\n"; }
+    if($!) { print STDERR anon("PERROR:$txt: $!")."\n"; }
 }
 
 sub log_fatal {
     my ($txt,$data)=@_;
-    print STDERR "FATAL:$txt\n";
+    print STDERR anon("FATAL:$txt")."\n";
     if ($DBI::err) {
-        print STDERR "DBI-ERROR:".$DBI::err.":".$DBI::errstr."\n";
+        print STDERR anon("DBI-ERROR:".$DBI::err.":".$DBI::errstr)."\n";
     }
     if($data) {
-        print (ref($data)?$json->encode($data):$data)."\n";
+        print STDERR anon(ref($data)?$json->encode($data):$data)."\n";
     }
     if($opt_r) {
         print STDERR "RESTART:\n";

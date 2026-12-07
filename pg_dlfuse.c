@@ -93,18 +93,30 @@ static PGresult *run_authorize(PGconn *conn, const char *path, const char *op) {
  * read access or 'w' for write access. Returns the real file system
  * path to use, or NULL if access was not authorized.
  *
+ * For op 'w' the authorization is done in a transaction, which is left
+ * open: the caller must end it with end_write(), committing it if the
+ * file was opened, and rolling it back otherwise. So a failed open does
+ * not use up the one-time write authorization. While the transaction is
+ * open, dl_authorize() keeps the row of the write token locked, so a
+ * concurrent open with the same token waits, and is then refused.
+ * When authorize() returns NULL, no transaction is left open.
+ *
  * If this thread's connection turns out to be broken (e.g. the
  * database was restarted), it is reset and the query is tried once
- * more. A query that fails while the connection is still healthy is
- * a real error and is not retried.
- *
- * Note for op 'w': if the connection breaks after the server ran
- * the query but before the answer arrived, the one-time write
- * authorization is used up and the retry returns NULL, so the open
- * is refused. It fails closed; a second write grant is never given.
+ * more. This is safe for op 'w' too: a transaction which was cut off
+ * is rolled back by the server. A query that fails while the
+ * connection is still healthy is a real error and is not retried.
  */
+static PGresult *exec_ok(PGconn *conn, const char *sql) {
+	PGresult *res = PQexec(conn, sql);
+	if (PQresultStatus(res) == PGRES_COMMAND_OK) return res;
+	PQclear(res);
+	return NULL;
+}
+
 static char *authorize(const char *path, char op) {
 	const char opstr[2] = { op, '\0' };
+	int in_xact = (op == 'w');
 
 	PGconn *conn = get_conn();
 	if (!conn) return NULL;
@@ -120,23 +132,65 @@ static char *authorize(const char *path, char op) {
 			}
 		}
 
+		/* a transaction left over by mistake would mix with ours */
+		if (PQtransactionStatus(conn) != PQTRANS_IDLE)
+			PQclear(PQexec(conn, "ROLLBACK"));
+
+		if (in_xact) {
+			PGresult *b = exec_ok(conn, "BEGIN");
+			if (!b) {
+				if (PQstatus(conn) == CONNECTION_OK) return NULL;
+				continue;                      /* broken: try again */
+			}
+			PQclear(b);
+		}
+
 		res = run_authorize(conn, path, opstr);
 		if (PQresultStatus(res) == PGRES_TUPLES_OK) break;
 
 		PQclear(res);
 		res = NULL;
-		if (PQstatus(conn) == CONNECTION_OK) return NULL;  /* real error */
+		if (PQstatus(conn) == CONNECTION_OK) {  /* real error */
+			if (in_xact) PQclear(PQexec(conn, "ROLLBACK"));
+			return NULL;
+		}
 	}
 	if (!res) return NULL;
 
 	if (PQntuples(res) == 0 || PQgetisnull(res, 0, 0)) {
 		PQclear(res);
+		if (in_xact) PQclear(PQexec(conn, "ROLLBACK"));
 		return NULL;
 	}
 
 	char *authorized_path = strdup(PQgetvalue(res, 0, 0));
 	PQclear(res);
+	if (!authorized_path && in_xact) PQclear(PQexec(conn, "ROLLBACK"));
 	return authorized_path;
+}
+
+/*
+ * End the transaction authorize(path, 'w') left open: commit it if ok,
+ * which uses up the write authorization, otherwise roll it back.
+ * Returns 0 if the transaction was committed as asked, -1 otherwise.
+ * If the connection breaks during COMMIT, the outcome is unknown and
+ * -1 is returned: the caller then fails the operation (fails closed).
+ */
+static int end_write(int ok) {
+	PGconn *conn = get_conn();
+	if (!conn) return -1;
+
+	if (!ok) {
+		PQclear(PQexec(conn, "ROLLBACK"));
+		return -1;
+	}
+
+	PGresult *res = PQexec(conn, "COMMIT");
+	/* COMMIT of a failed transaction succeeds, but reports ROLLBACK */
+	int committed = PQresultStatus(res) == PGRES_COMMAND_OK &&
+	                strcmp(PQcmdStatus(res), "COMMIT") == 0;
+	PQclear(res);
+	return committed ? 0 : -1;
 }
 
 /* Only these open flags are passed on. This also leaves out O_CREAT:
@@ -183,23 +237,40 @@ static int dl_open(const char *path, struct fuse_file_info *fi) {
 	   without O_APPEND/O_TRUNC) - anything else is treated as read */
 	int want_write = (fi->flags & O_ACCMODE) != O_RDONLY;
 
+	/* O_RDONLY|O_TRUNC would truncate the file (Linux does so if the
+	   caller may write it), which is a write. Refuse it before
+	   authorizing, so a read token can never be used to empty a file. */
+	if (!want_write && (fi->flags & O_TRUNC)) return -EACCES;
+
+	/* for 'w' this starts a transaction, ended with end_write() below */
 	char *real_path = authorize(path, want_write ? 'w' : 'f');
 	if (!real_path) return -EACCES;
 
 	/* preserve the caller's access mode and any append/trunc flags */
 	int fd = open_nosymlinks(real_path, fi->flags & OPEN_FLAGS_MASK);
 	free(real_path);
-	if (fd == -1) return -errno;
+	if (fd == -1) {
+		int err = errno;
+		if (want_write) end_write(0);   /* write token stays unused */
+		return -err;
+	}
 
-	/* remove write permission from the file */
 	if (want_write) {
-	  struct stat st;
-	  if (fstat(fd, &st) == -1 ||
-	      fchmod(fd, (st.st_mode & 07777) & ~(S_IWUSR | S_IWGRP | S_IWOTH)) == -1) {
-	    int err = errno;
-	    close(fd);
-	    return -err;
-	  }
+		/* remove write permission from the file, then use up the write
+		   token; if that fails, put the permissions back */
+		struct stat st;
+		if (fstat(fd, &st) == -1 ||
+		    fchmod(fd, (st.st_mode & 07777) & ~(S_IWUSR | S_IWGRP | S_IWOTH)) == -1) {
+			int err = errno;
+			close(fd);
+			end_write(0);
+			return -err;
+		}
+		if (end_write(1) == -1) {
+			fchmod(fd, st.st_mode & 07777);
+			close(fd);
+			return -EACCES;
+		}
 	}
 
 	fi->fh = fd;
@@ -282,12 +353,21 @@ static int dl_truncate(const char *path, off_t size, struct fuse_file_info *fi) 
 	if (fi) {
 		res = ftruncate(fi->fh, size);
 	} else {
+		/* starts a transaction, ended with end_write() below */
 		char *real_path = authorize(path, 'w');
 		if (!real_path) return -EACCES;
 
 		int fd = open_nosymlinks(real_path, O_WRONLY);
 		free(real_path);
-		if (fd == -1) return -errno;
+		if (fd == -1) {
+			int err = errno;
+			end_write(0);               /* write token stays unused */
+			return -err;
+		}
+		if (end_write(1) == -1) {
+			close(fd);
+			return -EACCES;
+		}
 
 		res = ftruncate(fd, size);
 		int err = errno;
