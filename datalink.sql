@@ -3354,10 +3354,10 @@ begin
   select pid from datalink.status into linker_pid;
   notify "datalink.linker_jobs"; 
   commit;
-  -- The datalinker holds lock 1 while it works and lets go of it briefly
-  -- after each round, holding lock 2 meanwhile. The round we first get
-  -- lock 1 after may have looked for jobs before our commit, so wait for
-  -- the next full round as well:
+  -- The datalinker holds lock 1 during a round, and lock 2 between rounds
+  -- (also while idle, until a NOTIFY like ours wakes it up). The round we
+  -- first get lock 1 after may have looked for jobs before our commit, so
+  -- wait for the next full round as well:
   -- end of the current round
   perform pg_advisory_lock(x'41444154494c4b4e'::bigint);
   perform pg_advisory_unlock(x'41444154494c4b4e'::bigint);
