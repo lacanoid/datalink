@@ -45,6 +45,10 @@ Robustness
 Function
 --------
 
+- **RECOVERY YES after unlink.** The base file and the recovery copy of its
+  last version are hard links to the same file. Once unlinked (no longer
+  immutable), a change to the base file also changes the recovery copy.
+  Is this intended? (Now documented in `docs/recovery.md`.)
 - **Numeric uid/gid (`own`) in `info`.** Not used for restoring any more,
   being considered for removal.
 
@@ -70,23 +74,12 @@ Tests and packaging
 Documentation
 -------------
 
-Suggestions from a review of `docs/`, none applied yet:
+Suggestions from a review of `docs/`, not applied yet:
 
-- `docs/functions.md`, `dlurlpathwrite()`: the example runs each statement
-  in its own transaction, so with the default TTL `'0'` the new file is
-  purged before it is written. Use `BEGIN` ... `COMMIT`, or a TTL.
-- `docs/pg_datalinker.md`: wrong service name (`datalinker`, is
-  `pg_datalink`); describes `chattr`, `ln`, deletion of new copies; options
-  list only `-O`; no logging, prefix file, symlink and hard link rules.
-- `docs/recovery.md`: describes `ln` and delete-then-link (now `link()` and
-  `rename()`, in one step), RECOVERY NO replace is missing; typos in paths
-  (`/var/www/datalink.test3.txt`), `datalink.filepathwrite()` does not exist.
 - `docs/security.md`: only database privileges; nothing about the
   datalinker running as root, prefixes, symlinks, hard links
   (`fs.protected_hardlinks`), tokens as credentials, token masking, SUID
   bits, `dlcat`, `pg_dlfuse`.
-- `docs/transactions.md`: `datalink.commit()` semantics (waits for a full
-  round, raises 57050 if the datalinker stopped); TTL of DLURLPATHWRITE.
 - `docs/configuration.md`: view is `datalink.directory`, not `directories`;
   empty "datalinker options" section; prefix file format; GUC
   `datalink.curl_ssh_known_hosts`.
@@ -96,3 +89,5 @@ Suggestions from a review of `docs/`, none applied yet:
   only regular files without other hard links), `pg_dlfuse.service`.
 - `docs/datalinker_states.gv`: missing ERROR → UNLINK.
 - `docs/access.md`: broken link `(Datalink File Filter)[dlff.md]`.
+- Typos: "deamon", "potentionally", "certrain", "beeing", "commited",
+  "authetication", "inludes".

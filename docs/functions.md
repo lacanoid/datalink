@@ -249,10 +249,24 @@ Use `dlurlpathonly()` function to get file path from datalink. File path never c
 
 This can be used with datalinks linked with WRITE ACCESS ADMIN or WRITE ACCESS TOKEN option.
 
-Use this function to get file path from datalink containing write access token.
-This can be used to change file contents from external application via the 
+Use this function to get a file path containing a write access token, through which
+an external application can write a new version of the file via the
 [Datalink File Filter](dlff.md).
-Copy of a file is created first so that the user works on a copy.
+A copy of the file is created first, so that the application works on a copy, and the
+linked file stays unchanged until the new version is linked with `DLNEWCOPY()`.
+The write token can be used to open the file for writing once.
+
+`time_to_live` says how long the new copy is kept:
+
+- `'0'` (the default): the new copy belongs to the transaction which called `dlurlpathwrite()`.
+  The datalinker deletes it when the transaction ends, unless the transaction has linked it with
+  `DLNEWCOPY()`. So call `dlurlpathwrite()`, write the file and update the datalink, all in one
+  transaction. Each statement in a transaction of its own will not do: the new copy is deleted
+  as soon as the first one commits.
+- more than `'0'`: the write token is valid, and the new copy is kept, for this long,
+  also after the transaction has ended. Then an unused new copy is deleted.
+
+Example:
 
     mydb=> create table t ( link datalink(272) );
     NOTICE:  DATALINK DDL:TRIGGER on t
@@ -261,23 +275,35 @@ Copy of a file is created first so that the user works on a copy.
     mydb=> insert into t values (dlvalue('fortune.txt','www'));
     NOTICE:  DATALINK LINK:/var/www/datalink/fortune.txt
     INSERT 0 1
+
+    mydb=> begin;
+    BEGIN
     
-    mydb=> select dlurlpathwrite(link) from t;
+    mydb=*> select dlurlpathwrite(link) from t;
                                  dlurlpathwrite
     -------------------------------------------------------------------------
      /dlfs/var/www/datalink/3841b151-332c-4933-aa8c-05c4a5e6cb4b~fortune.txt
     (1 row)
 
-then in shell (or external app) ...
+then in shell (or external app), while the transaction is still open ...
 
     $ /usr/games/fortune > '/dlfs/var/www/datalink/3841b151-332c-4933-aa8c-05c4a5e6cb4b~fortune.txt'
 
-and finally in postgres ...
+and finally in postgres, in the same transaction ...
 
-    mydb=> update t set link=dlnewcopy('/dlfs/var/www/datalink/3841b151-332c-4933-aa8c-05c4a5e6cb4b~fortune.txt');
+    mydb=*> update t set link=dlnewcopy('/dlfs/var/www/datalink/3841b151-332c-4933-aa8c-05c4a5e6cb4b~fortune.txt');
     NOTICE:  DATALINK UNLINK:/var/www/datalink/fortune.txt
     NOTICE:  DATALINK LINK:/var/www/datalink/fortune.txt
     UPDATE 1
+    
+    mydb=*> commit;
+    COMMIT
+
+When the transaction commits, the datalinker replaces the linked file with the new version.
+
+With a time to live, the steps do not have to be in the same transaction:
+
+    mydb=> select dlurlpathwrite(link, '1 hour') from t;
 
 
 #### dlurlscheme( datalink ) → text
