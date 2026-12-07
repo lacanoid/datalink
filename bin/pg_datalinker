@@ -2,8 +2,9 @@
 # pg_datalinker - SQL/MED datalinker daemon
 # version 0.26 by lacanoid@ljudmila.org
 
-our $version="0.26.1111";
-our $lockid=0x41444154494c4b4e; # "DATALINK" as ASCII
+our $version="0.26.1207";
+our $lockid=0x41444154494c4b4e; # "DATALINK" as ASCII, held while working
+our $lockid2=$lockid+1;         # "DATALINO", held between rounds, see datalink.commit()
 
 use strict;
 use DBI;
@@ -273,8 +274,13 @@ sub main() {
         unless($config{disable_purge}) { purge_files(); }
 
         unless($config{disable_locks}) { # this is to make datalink.commit() work
+            # Let a waiting datalink.commit() have the lock for a moment.
+            # Lock 2 is held while we do not hold lock 1, so commit() can
+            # tell when we have lock 1 again and wait for the next full round.
+            $dbh->do("select pg_advisory_lock($lockid2)");
             $dbh->do("select pg_advisory_unlock($lockid)");
             $dbh->do("select pg_advisory_lock($lockid)");
+            $dbh->do("select pg_advisory_unlock($lockid2)");
 	    $dbh->commit();
 	}
 

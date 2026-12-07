@@ -3304,6 +3304,17 @@ begin
   perform datalink.require_datalinker(-1);
   notify "datalink.linker_jobs"; 
   commit;
+  -- The datalinker holds lock 1 while it works and lets go of it briefly
+  -- after each round, holding lock 2 meanwhile. The round we first get
+  -- lock 1 after may have looked for jobs before our commit, so wait for
+  -- the next full round as well:
+  -- end of the current round
+  perform pg_advisory_lock(x'41444154494c4b4e'::bigint);
+  perform pg_advisory_unlock(x'41444154494c4b4e'::bigint);
+  -- the datalinker has lock 1 again (it releases lock 2 only then)
+  perform pg_advisory_lock(x'41444154494c4b4f'::bigint);
+  perform pg_advisory_unlock(x'41444154494c4b4f'::bigint);
+  -- end of a full round, which started after our commit
   perform pg_advisory_lock(x'41444154494c4b4e'::bigint);
   perform pg_advisory_unlock(x'41444154494c4b4e'::bigint);
 end

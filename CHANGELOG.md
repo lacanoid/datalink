@@ -33,6 +33,7 @@ Version 0.26
 - `pg_dlfuse` refuses read-only opens with `O_TRUNC`, so a read token cannot be used to truncate a file
 - `dl_authorize()` no longer accepts expired read tokens from `datalink.insight`, even before `dl_vacuum()` removes them
 - datalinker marks jobs without a token as ERROR instead of retrying them forever
+- `datalink.commit()` now waits for a full datalinker round which started after the commit, so it no longer returns before the changes are applied
 - `pg_dlfuse.service` no longer repeats the `-f -o allow_other` options which `pg_dlfuse` always sets itself
 
 Version 0.25
