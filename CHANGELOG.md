@@ -50,6 +50,8 @@ Version 0.26
 - datalinker puts new copies in place with `rename()` (RECOVERY NO), or with `link()` to a temporary name and `rename()` (RECOVERY YES), so the file is replaced in one step
 - with RECOVERY YES, the new copy stays as the recovery copy of the linked file: a second hard link, immutable together with it. The purge now logs it, and any other immutable (linked) file, as KEEP instead of trying to delete it and logging an error
 - datalinker keeps its options when it restarts after a fatal error
+- datalinker warns at startup when hard links are not protected (`fs.protected_hardlinks` is not 1). Then a file, or its new copy, with hard links other than each other is not linked (error HARDLINK), as it could be a hard link to a file of someone else, e.g. `/etc/shadow`
+- `pg_dlfuse` only writes files which have no other hard links, and truncates (O_TRUNC) only after that check. It opens files with O_NONBLOCK, and only shows regular files and directories, so that a fifo cannot block it. It warns at startup when hard links are not protected
 - `pg_dlfuse.service` no longer repeats the `-f -o allow_other` options which `pg_dlfuse` always sets itself
 
 Version 0.25

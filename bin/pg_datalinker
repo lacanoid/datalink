@@ -162,6 +162,9 @@ sub main() {
 
     log_msg("VERSION",$version);
     log_msg("START",$dbmeta);
+    unless(protected_hardlinks()) {
+        log_err_only('HARDLINKS',"Hard links are not protected (fs.protected_hardlinks is not 1), so anyone can make a hard link to a file of someone else, e.g. /etc/shadow. Files with other hard links will not be linked.\nHINT:sysctl fs.protected_hardlinks=1");
+    }
 
     #---------------------------------------
     # setup connection
@@ -374,7 +377,7 @@ sub purge_files {
                     log_info('KEEP',"$kind,$state,$path: recovery copy of linked file");
                 }
                 elsif(file_is_immutable($f)) {
-                    log_info('KEEP',"$kind,$state,$path: immutable, a linked file");
+                    log_info('KEEP',"$kind,$state,$path");
                 }
                 elsif($stat->{owner} eq $config{owner}) {
                     log_info('PURGE',"$kind,$state,$path");
@@ -633,6 +636,42 @@ sub stat_hash {
     };
 }
 
+# fs.protected_hardlinks (Linux): if 1, users can only make hard links to
+# files they own or can read and write. Elsewhere (e.g. macOS) there is no
+# such protection, which is the same as 0. Read every time, as it can change.
+sub protected_hardlinks {
+    open(my $fh,'<','/proc/sys/fs/protected_hardlinks') or return 0;
+    my $v = <$fh>; close($fh);
+    return (defined($v) && $v =~ /^\s*1\s*$/) ? 1 : 0;
+}
+
+# Without protected hard links, anyone can put a hard link to any file on
+# the same file system, such as /etc/shadow, below a prefix. Linking it
+# would make it owned by the datalinker owner and readable (READ ACCESS DB),
+# or put it in place of the file as a new copy. So then the file and its
+# backup or new copy (path#token) may have no other hard links than each
+# other (with RECOVERY YES they are hard links to the same file).
+sub file_hardlinks_ok {
+    my ($path,$opt)=@_;
+    return 1 if protected_hardlinks();
+    my %n;  # "dev:inode" => { nlink, names (how many of ours), path }
+    for my $p ($path, ($opt->{token} ? path_backup($path,$opt->{token}) : ())) {
+        my $f = path_open($p);
+        next unless $f && $f->{fh};
+        my @s = @{$f->{stat}};
+        next unless ($s[2] & S_IFMT) == S_IFREG;  # directories have no hard links
+        my $n = $n{"$s[0]:$s[1]"} //= { nlink=>$s[3], names=>0, path=>$p };
+        $n->{names}++;
+    }
+    for my $n (values %n) {
+        if($n->{nlink} > $n->{names}) {
+            log_err('HARDLINK',"File '$n->{path}' has other hard links, and hard links are not protected (fs.protected_hardlinks is not 1)\nHINT:sysctl fs.protected_hardlinks=1");
+            return 0;
+        }
+    }
+    return 1;
+}
+
 # link file to sql environment
 sub file_link {
     my ($path,$opt)=@_;
@@ -640,6 +679,7 @@ sub file_link {
     my $have = 0;      # have base file
     my $f = path_open($path);
     unless($f) { log_err($path_error,"Bad path '$path'"); return undef; }
+    return undef unless file_hardlinks_ok($path,$opt);
     my $s;
     if($f->{fh}) { $have=1; $s=stat_hash($f->{stat}); }
     else { $s = file_stat(path_backup($path,$opt->{token}),$opt); }

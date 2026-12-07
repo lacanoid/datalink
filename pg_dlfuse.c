@@ -218,6 +218,31 @@ static int open_nosymlinks(const char *path, int flags) {
 	return open(path, flags | O_NOFOLLOW | O_CLOEXEC);
 }
 
+/*
+ * Check a file opened by open_nosymlinks(), which is opened with
+ * O_NONBLOCK, so that a fifo put in place of the file cannot block the
+ * thread: only regular files are served. A file to be written must also
+ * have no other hard links. Where hard links are not protected
+ * (fs.protected_hardlinks=0), anyone could put a hard link to a file of
+ * someone else on the same file system (e.g. a configuration file of the
+ * database server) in place of a new file, and have it written by us.
+ * Returns 0 if the file is OK, otherwise -errno.
+ */
+static int check_open_file(int fd, int want_write, struct stat *st) {
+	if (fstat(fd, st) == -1) return -errno;
+	if (!S_ISREG(st->st_mode)) return -EACCES;
+	if (want_write && st->st_nlink != 1) return -EACCES;
+	return 0;
+}
+
+/* clear O_NONBLOCK (from open_nosymlinks) unless the caller asked for it */
+static int restore_blocking(int fd, int flags) {
+	if (flags & O_NONBLOCK) return 0;
+	int fl = fcntl(fd, F_GETFL);
+	if (fl == -1 || fcntl(fd, F_SETFL, fl & ~O_NONBLOCK) == -1) return -errno;
+	return 0;
+}
+
 static int dl_getattr(const char *path, struct stat *stbuf,
                       struct fuse_file_info *fi) {
 	(void) fi;
@@ -229,7 +254,11 @@ static int dl_getattr(const char *path, struct stat *stbuf,
 	/* a symlink as the file itself is not followed */
 	int res = lstat(real_path, stbuf);
 	free(real_path);
-	return (res == -1) ? -errno : 0;
+	if (res == -1) return -errno;
+	/* only regular files and directories are shown: a fifo, for one,
+	   would be opened by the kernel as a pipe, without asking us */
+	if (!S_ISREG(stbuf->st_mode) && !S_ISDIR(stbuf->st_mode)) return -ENOENT;
+	return 0;
 }
 
 static int dl_open(const char *path, struct fuse_file_info *fi) {
@@ -246,8 +275,11 @@ static int dl_open(const char *path, struct fuse_file_info *fi) {
 	char *real_path = authorize(path, want_write ? 'w' : 'f');
 	if (!real_path) return -EACCES;
 
-	/* preserve the caller's access mode and any append/trunc flags */
-	int fd = open_nosymlinks(real_path, fi->flags & OPEN_FLAGS_MASK);
+	/* preserve the caller's access mode and append flag. O_TRUNC is
+	   done below, only once the file has been checked, and O_NONBLOCK
+	   only until then (see check_open_file()) */
+	int fd = open_nosymlinks(real_path,
+	                         ((fi->flags & OPEN_FLAGS_MASK) & ~O_TRUNC) | O_NONBLOCK);
 	free(real_path);
 	if (fd == -1) {
 		int err = errno;
@@ -255,12 +287,19 @@ static int dl_open(const char *path, struct fuse_file_info *fi) {
 		return -err;
 	}
 
+	struct stat st;
+	int res = check_open_file(fd, want_write, &st);
+	if (res == 0) res = restore_blocking(fd, fi->flags);
+	if (res != 0) {
+		close(fd);
+		if (want_write) end_write(0);
+		return res;
+	}
+
 	if (want_write) {
 		/* remove write permission from the file, then use up the write
 		   token; if that fails, put the permissions back */
-		struct stat st;
-		if (fstat(fd, &st) == -1 ||
-		    fchmod(fd, (st.st_mode & 07777) & ~(S_IWUSR | S_IWGRP | S_IWOTH)) == -1) {
+		if (fchmod(fd, (st.st_mode & 07777) & ~(S_IWUSR | S_IWGRP | S_IWOTH)) == -1) {
 			int err = errno;
 			close(fd);
 			end_write(0);
@@ -270,6 +309,11 @@ static int dl_open(const char *path, struct fuse_file_info *fi) {
 			fchmod(fd, st.st_mode & 07777);
 			close(fd);
 			return -EACCES;
+		}
+		if ((fi->flags & O_TRUNC) && ftruncate(fd, 0) == -1) {
+			int err = errno;
+			close(fd);
+			return -err;
 		}
 	}
 
@@ -357,12 +401,19 @@ static int dl_truncate(const char *path, off_t size, struct fuse_file_info *fi) 
 		char *real_path = authorize(path, 'w');
 		if (!real_path) return -EACCES;
 
-		int fd = open_nosymlinks(real_path, O_WRONLY);
+		int fd = open_nosymlinks(real_path, O_WRONLY | O_NONBLOCK);
 		free(real_path);
 		if (fd == -1) {
 			int err = errno;
 			end_write(0);               /* write token stays unused */
 			return -err;
+		}
+		struct stat st;
+		int chk = check_open_file(fd, 1, &st);
+		if (chk != 0) {
+			close(fd);
+			end_write(0);
+			return chk;
 		}
 		if (end_write(1) == -1) {
 			close(fd);
@@ -473,6 +524,19 @@ int main(int argc, char *argv[]) {
 		return 1;
 	}
 	PQfinish(test);
+
+	/* files with other hard links are not written anyway, see
+	   check_open_file(), but the system should be fixed */
+	FILE *ph = fopen("/proc/sys/fs/protected_hardlinks", "r");
+	int protected_hl = 0;
+	if (ph) {
+		if (fscanf(ph, "%d", &protected_hl) != 1) protected_hl = 0;
+		fclose(ph);
+	}
+	if (protected_hl != 1)
+		fprintf(stderr, "pg_dlfuse: WARNING: hard links are not protected "
+		        "(fs.protected_hardlinks is not 1)\n"
+		        "HINT: sysctl fs.protected_hardlinks=1\n");
 
 	/* Always run in the foreground with allow_other. The only thing the
 	   command line can change is the mount point, which defaults to
