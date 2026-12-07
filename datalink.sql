@@ -2528,6 +2528,7 @@ begin
    select mypath from datalink.insight
     where read_token=t::datalink.dl_token
       and link_token=f.token
+      and (expires is null or expires > now())
     union select path from datalink.dl_new_files
     where token=t::datalink.dl_token
       and (oldlink::jsonb->>'b')::datalink.dl_token=f.token
