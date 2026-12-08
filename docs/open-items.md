@@ -96,6 +96,48 @@ PgConf Asia 2019 talk) and other implementations:
 - Dead code: `wget()`, commented out blocks.
 - Option `-I` has no effect any more and could be removed.
 
+From ROADMAP.md
+---------------
+
+Open bugs and bug-like items moved here from `ROADMAP.md`.
+
+Bugs:
+
+- **Temporary tables.** Files linked from a temporary table stay linked (and
+  immutable) after the table is gone. Confirmed. Workaround, as superuser:
+  `select datalink.dl_file_unlink(path)`. Forbid link control on temporary
+  tables, or unlink on drop.
+- **`create table as` / `select into`** load the data before the datalink
+  triggers exist, so those values are not linked. Forbid for link control > 0?
+- **DLPREVIOUSCOPY** with respect to the old token, `has_token` and read
+  access; possibly broken for `has_token = 0`. Not checked.
+- **Link states.** What should UNLINK → LINK, and ERROR → ? do.
+- **Not checked:** "/ is incorrectly escaped in subdirectories", "apache
+  handler vs unicode urls", "critical states in whole setup (sometimes
+  permissions don't get restored ok?)" (see Reconcile above).
+- `substr()` and other read functions should warn or fail when the file is
+  not found.
+- INTEGRITY SELECTIVE `file:` links should check for a valid file path.
+
+Privileges:
+
+- `curl_save()`: check that source and destination are not the same file.
+- `write()` and others should consider valid prefixes (now only through
+  directory privileges, which superusers bypass).
+- Consider the roles `pg_read_server_files` and `pg_write_server_files`.
+- The datalinker should not need a database superuser (`root`); use a
+  special role instead.
+- Verify which role is checked against directory privileges where (current
+  role or table owner).
+- Pass the Datalink File Filter's client name to `dl_authorize()`.
+
+Datalinker:
+
+- Restore files only with RECOVERY YES.
+- Signal handler for a graceful exit.
+- The log (`/var/log/postgresql/pg_datalinker.log`) is readable by all.
+  Tokens are masked in it, but paths are not.
+
 Tests and packaging
 -------------------
 
