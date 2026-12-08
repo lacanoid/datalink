@@ -88,8 +88,19 @@ PgConf Asia 2019 talk) and other implementations:
   deletes no versions newer than that date (the oldest backup which may
   still be restored).
 - **Backups on the same file system.** Our backups are next to the files
-  (`path#token`), so a lost disk loses both. An optional archive directory
-  (on another file system) or archive command?
+  (`path#token`), so a lost disk loses both. To do: an **archive command**,
+  a configurable external command which the datalinker runs to copy each
+  new version to a backup server, like PostgreSQL's `archive_command`.
+  Placeholders substituted on its command line, e.g.: `%p` the full path
+  of the version (`path#token`), `%f` the path relative to its prefix,
+  `%P` the prefix, `%d` the directory's name (`dirname` in
+  `datalink.directory`, if any), `%t` the token, `%%` a `%`. To decide:
+  where it is configured (the datalinker's configuration, or
+  `diroptions` per directory), when it runs (when a version is made or
+  linked), what happens when it fails (retry, keep the version, ERROR),
+  and a matching restore command (for `pg_dlbackup` and recovery). Run it
+  without a shell, or quote the substituted values, as paths are chosen by
+  users.
 
 
 
