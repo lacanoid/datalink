@@ -19,7 +19,7 @@ Give a command as its argument, as in `dlfs status`, or start `dlfs` without one
 commands interactively (`help` lists them, `quit` or Ctrl-D leaves):
 
     # dlfs
-    dlfs 0.26.1104 - type help for commands, quit to leave
+    dlfs 0.26.1208 - type help for commands, quit to leave
     dlfs> list
     /var/www/datalink/
     dlfs> check
@@ -66,22 +66,23 @@ Commands:
 `dirs`, `files` and `usage` show the views `datalink.directory`, `datalink.linked_files`
 and `datalink.usage`. `log` follows the datalinker's log, `/var/log/postgresql/pg_datalinker.log`.
 
-Show version and system configuration
-    
+`show` shows the server, the extension and the datalinker:
+
     # dlfs show
-               server_version           | datname  | user | port | cluster_name 
-    ------------------------------------+----------+------+------+--------------
-     15.10 (Ubuntu 15.10-1.pgdg24.04+1) | postgres | root | 5432 | 15/main
-    (1 row)
+                server_version             | datname | user | port | cluster_name
+    ---------------------------------------+---------+------+------+--------------
+     16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) | mydb    | root | 5432 | 16/main
 
-     extname  | extowner | extversion | columns | files | dirs 
+     extname  | extowner | extversion | columns | files | dirs
     ----------+----------+------------+---------+-------+------
-     datalink | root     | 0.24       |       3 |     0 |    7
-    (1 row)
+     datalink | root     | 0.26       |       7 |     3 |    1
 
-     pid  | cpid |  version  |         start         |         modify          | links | unlinks | errs 
-    ------+------+-----------+-----------------------+-------------------------+-------+---------+------
-     3215 | 3213 | 0.24.1012 | 1 day 08:55:11.893332 | 40 days 19:50:36.246282 |     3 |       4 |    0
-    (1 row)
+     pid | cpid |  version  |      start      | modify | links | unlinks | errs
+    -----+------+-----------+-----------------+--------+-------+---------+------
+     356 |  319 | 0.26.1208 | 00:00:00.825835 |        |     0 |       0 |    0
+
+Commands can also be read from standard input, one per line, as in `echo status | dlfs`.
+
+To back up a database with its linked files, use `pg_dlbackup`, see [Backup and restore](backup.md).
 
 [Datalink manual](README.md)

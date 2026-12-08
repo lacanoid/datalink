@@ -1,8 +1,8 @@
 #!/usr/bin/perl
 # dlfs - SQL/MED Datalink control program
-# version 0.25 by lacanoid@ljudmila.org
+# version 0.26 by lacanoid@ljudmila.org
  
-our $version="0.26.1104";
+our $version="0.26.1208";
 
 use strict;
 use DBI;

@@ -2,7 +2,7 @@
 # pg_datalinker - SQL/MED datalinker daemon
 # version 0.26 by lacanoid@ljudmila.org
 
-our $version="0.26.1207";
+our $version="0.26.1208";
 our $lockid=0x41444154494c4b4e; # "DATALINK" as ASCII, held while working
 our $lockid2=$lockid+1;         # "DATALINO", held between rounds, see datalink.commit()
 

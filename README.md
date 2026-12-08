@@ -87,8 +87,18 @@ or selecting a specific PostgreSQL installation:
     make PG_CONFIG=/some/where/bin/pg_config
     make PG_CONFIG=/some/where/bin/pg_config install
 
-Besides the extension, `make install` installs the programs `pg_datalinker`, `dlfs`,
-`pg_dlfuse`, `dlcat`, `pg_dlreconcile` and `pg_dlbackup`, systemd services `pg_datalinker` and `pg_dlfuse`, the prefix file
+Besides the extension, `make install` installs these programs:
+
+| Program          | Purpose                                                              |
+|------------------|----------------------------------------------------------------------|
+| `dlfs`           | control program for administrators (start here)                      |
+| `pg_datalinker`  | the datalinker, a daemon which changes the linked files               |
+| `pg_dlfuse`      | the file system `/dlfs`, which gives access to files with tokens      |
+| `dlcat`          | reads a file with a token, where `/dlfs` cannot be used               |
+| `pg_dlreconcile` | checks that linked files are in step with the database (`dlfs check`) |
+| `pg_dlbackup`    | backs up and restores a database together with its linked files       |
+
+It also installs the systemd services `pg_datalinker` and `pg_dlfuse`, the prefix file
 `/etc/postgresql-common/pg_datalinker.prefix` and an Apache configuration `datalink.conf`
 (the last two only if not there yet). See [Getting started](docs/primer.md) for setting them up.
 

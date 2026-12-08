@@ -29,7 +29,7 @@ use FindBin qw($RealBin);
 use POSIX qw(strftime);
 use Config;
 
-our $VERSION = '0.26';
+our $VERSION = '0.26.1208';
 
 my %opt;
 getopts('hs:d:akl:', \%opt) or usage(2);
