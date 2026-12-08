@@ -16,6 +16,7 @@ our $json = JSON->new->allow_nonref;
 
 
 BEGIN { $ENV{LC_ALL} = "C"; }
+$| = 1;
 #---------------------------------------
 
 our $opt_v = 0;  # verbosity
@@ -41,42 +42,62 @@ our %config = (
 );
 
 our $has_bind=0;
+our $tool_status;   # exit status of a program run by run_tool()
 our $services;
 our $dbname='postgres';
 our $port=5432;
 
 services_load();
 
-my $operation=shift @ARGV;
-if($operation eq 'init') { config_init(); exit; }
-config_load();
-if($operation eq 'list') { config_list(); exit; }
-if($operation eq 'add') { config_add(@ARGV[0]); exit; }
-if($operation eq 'del') { config_del(@ARGV[0]); exit; }
+# commands: name => [ needs configuration loaded, code ]
+our %commands = (
+    init      => [0, sub { config_init() }],
+    list      => [1, sub { config_list() }],
+    add       => [1, sub { config_add($_[0]) }],
+    del       => [1, sub { config_del($_[0]) }],
+    usage     => [1, sub { show_usage() }],
+    dirs      => [1, sub { show_dirs() }],
+    files     => [1, sub { show_files() }],
+    show      => [1, sub { show_version() }],
+    save      => [1, sub { save_dirs() }],
+    bind      => [1, sub { config_bind() }],
+    unbind    => [1, sub { config_unbind() }],
+    start     => [1, sub { daemon_start() }],
+    restart   => [1, sub { daemon_stop(); daemon_start() }],
+    stop      => [1, sub { daemon_stop() }],
+    enable    => [1, sub { daemon_enable(1) }],
+    disable   => [1, sub { daemon_enable(0) }],
+    status    => [1, sub { daemons_status() }],
+    log       => [1, sub { daemon_log() }],
+    ps        => [1, sub { daemon_see() }],
+    see       => [1, sub { daemon_see() }],
+    check     => [1, sub { run_tool('pg_dlreconcile',@_) }],
+);
 
-if($operation eq 'usage') { show_usage(); exit; }
-if($operation eq 'dirs') { show_dirs(); exit; }
-if($operation eq 'files') { show_files(); exit; }
-if($operation eq 'show') { show_version(); exit; }
-if($operation eq 'save') { save_dirs(); exit; }
+# run one command; returns false for an unknown command
+sub dispatch {
+    my ($operation,@args) = @_;
+    my $c = $commands{$operation} or return 0;
+    # (re)load the configuration, which commands may have changed
+    $has_bind = 0; services_load();
+    config_load() if $c->[0];
+    local @ARGV = @args;   # bind reads its arguments from @ARGV
+    $c->[1]->(@args);
+    return 1;
+}
 
-if($operation eq 'bind') { config_bind(); exit; }
-if($operation eq 'unbind') { config_unbind(); exit; }
+if(@ARGV) {
+    my $operation = shift @ARGV;
+    dispatch($operation,@ARGV) or do { usage(); exit 1; };
+    exit($tool_status // 0);
+}
+repl();
+exit 0;
 
-if($operation eq 'start') { daemon_start(); exit; }
-if($operation eq 'restart') { daemon_stop(); daemon_start(); exit; }
-if($operation eq 'stop') { daemon_stop(); exit; }
-if($operation eq 'enable') { daemon_enable(1); exit; }
-if($operation eq 'disable') { daemon_enable(0); exit; }
-if($operation eq 'status') { daemons_status(); exit; }
-if($operation eq 'log') { daemon_log(); exit; }
-if($operation eq 'ps') { daemon_see(); exit; }
-if($operation eq 'see') { daemon_see(); exit; }
-
-if($operation eq 'reconcile') { run_tool('pg_dlreconcile',@ARGV); }
-
+sub usage {
 print STDERR qq{PostgreSQL datalink file manager control program version $version
-Usage: $0 <command> [arguments...]
+Usage: $0 [<command> [arguments...]]
+Without a command, reads commands interactively (help, quit).
 Commands:
     show                 - show version and system configuration
     bind [dbname] [port] - bind file manager to a database
@@ -90,7 +111,7 @@ Commands:
     files                - show linked files
     usage                - show directory usage
     save                 - save directory settings from database to /etc
-    reconcile [-v]       - check that linked files are in step with the database
+    check [-v]           - check that linked files are in step with the database
 
     start                - starts the file manager
     stop                 - stop the file manager
@@ -102,6 +123,33 @@ Commands:
     log                  - monitor file manager log
 
 };
+}
+
+# read and run commands, interactively when on a terminal
+sub repl {
+    my $tty = -t STDIN && -t STDOUT;
+    my $term;
+    if($tty) {
+        require Term::ReadLine;
+        $term = Term::ReadLine->new('dlfs');
+        print "dlfs $version - type help for commands, quit to leave\n";
+    }
+    while(1) {
+        my $line = $tty ? $term->readline('dlfs> ') : <STDIN>;
+        last unless defined $line;
+        chomp $line;
+        $line =~ s/^\s+|\s+$//g;
+        next if $line eq '' || $line =~ /^#/;
+        $term->addhistory($line) if $tty && $term->can('addhistory');
+        my ($operation,@args) = split /\s+/, $line;
+        last if $operation =~ /^(quit|exit|q)$/;
+        if($operation =~ /^(help|\?)$/) { usage(); next; }
+        my $ok = eval { dispatch($operation,@args) };
+        if($@) { print STDERR $@ unless $@ =~ /^Died at /; next; }
+        print STDERR "Unknown command '$operation', type help for commands\n" unless $ok;
+    }
+    print "\n" if $tty;
+}
 
 my $future = qq{Possible future commands:
     add_db         - register a database
@@ -122,7 +170,6 @@ my $future = qq{Possible future commands:
     stopdbm        - stop the datalink database manager
 };
 
-exit 1;
 
 
 #---------------------------------------
@@ -207,7 +254,11 @@ sub config_unbind() {
 
 sub services_load() {
     $services = Config::Tiny->read($config{service_file});
-    if(defined($services->{$SERVICE})) { $has_bind=1; } 
+    if(defined($services->{$SERVICE})) {
+        $has_bind=1;
+        $dbname = $services->{$SERVICE}->{dbname} // $dbname;
+        $port   = $services->{$SERVICE}->{port} // $port;
+    }
     else {
         $has_bind = 0;
         $services = Config::Tiny->new;
@@ -630,9 +681,11 @@ sub psql {
 }
 
 # run another datalink program, installed next to this one
+
 sub run_tool {
     my ($tool,@args) = @_;
     my $path = "$RealBin/$tool";
     -x $path or log_fatal("$tool not found in $RealBin");
-    exec($path,@args) or log_fatal("Cannot run $path: $!");
+    system($path,@args);
+    $tool_status = $? == -1 ? 1 : ($? >> 8);
 }

@@ -95,6 +95,6 @@ Physical backups
 `pg_basebackup` and point in time recovery restore the database, but not the files.
 The datalinker never deletes versions of files (`file#token`), so the version a restored
 datalink refers to is normally still there. After such a restore, check the files with
-`dlfs reconcile`, see [Recovery](recovery.md).
+`dlfs check`, see [Recovery](recovery.md).
 
 [Datalink manual](README.md)

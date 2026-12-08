@@ -71,7 +71,7 @@ Version 0.26
 - `pg_dlreconcile` checks that linked files are in step with the database, for after a restore of the database (reports only)
 - `pg_dlbackup` backs up a datalink database with its linked files (from one snapshot, files with rsync, incremental with `-l`), and restores them
 - restore mode for `pg_restore`: with `datalink.restore = on` (superusers), datalinks which the restored `dl_linked_files` says are linked from their column are accepted as they were
-- `dlfs reconcile` runs `pg_dlreconcile`
+- `dlfs check` runs `pg_dlreconcile`; `dlfs` without a command reads commands interactively
 - `dlfs enable` and `dlfs disable` enable and disable the services with systemctl
 - view `datalink.updates_in_progress` lists write tokens which are not finished (a role sees its own, superusers all), and function `datalink.cancel_update(path [, token])` cancels them, so that the datalinker deletes their new copies
 
