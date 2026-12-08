@@ -92,9 +92,12 @@ PgConf Asia 2019 talk) and other implementations:
   a configurable external command which the datalinker runs to copy each
   new version to a backup server, like PostgreSQL's `archive_command`.
   Placeholders substituted on its command line, e.g.: `%p` the full path
-  of the version (`path#token`), `%f` the path relative to its prefix,
-  `%P` the prefix, `%d` the directory's name (`dirname` in
-  `datalink.directory`, if any), `%t` the token, `%%` a `%`. To decide:
+  of the version (`path#token`), `%b` the full path without the token,
+  `%f` the path of the version relative to its prefix, `%r` the relative
+  path without the token, `%P` the prefix, `%d` the directory's name
+  (`dirname` in `datalink.directory`, if any), `%t` the token, `%x` the
+  transaction id (`txid`), `%o` the file's owner (`owner` in `info`, as
+  `user:group`), all from `dl_linked_files`, and `%%` a `%`. To decide:
   where it is configured (the datalinker's configuration, or
   `diroptions` per directory), when it runs (when a version is made or
   linked), what happens when it fails (retry, keep the version, ERROR),
