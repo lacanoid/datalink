@@ -41,6 +41,7 @@ appended, for example `/dir1/dir2/file.ext#ae3cc23d-7a87-419a-b2f8-e6dc9d682d33`
 
   If the backup file `file.ext#token` does not exist, it is created as a *copy* of the base file
   (under a temporary name, renamed when complete).
+  Backups and older versions are never deleted by the datalinker.
 
 * Restore files from backups, and replace files with new versions (RECOVERY YES, WRITE ACCESS TOKEN or ADMIN)
 

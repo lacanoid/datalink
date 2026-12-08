@@ -1,7 +1,7 @@
 #define _GNU_SOURCE
 /*
    pg_dlfuse - PostgreSQL SQL/MED Datalink File Filter for FUSE
-   version 0.25.1231 (+ write support)
+   version 0.26.1208 (+ write support)
 
    Access control is done by the database, in datalink.dl_authorize().
    A file can only be reached with a valid token in its file name:

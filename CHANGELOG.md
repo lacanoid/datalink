@@ -73,6 +73,10 @@ Version 0.26
 - restore mode for `pg_restore`: with `datalink.restore = on` (superusers), datalinks which the restored `dl_linked_files` says are linked from their column are accepted as they were
 - `dlfs check` runs `pg_dlreconcile`; `dlfs` without a command reads commands interactively
 - `dlfs enable` and `dlfs disable` enable and disable the services with systemctl
+- removed `datalink.set_online()` and `dl_linked_files.online`, replaced by the restore mode. While files were offline, a datalink to one was accepted from any table and column, with the file's token
+- removed the unused `wget()` from the datalinker (now in `extras/wget.pl`), and its option `-I`, which had no effect
+- fixed the typo in the hint "It is suggested that pg_datalinker is running"
+- all programs (`dlfs`, `pg_dlbackup`, `pg_dlreconcile`, `pg_dlfuse`, `dlcat`) carry the same version as `pg_datalinker`
 - view `datalink.updates_in_progress` lists write tokens which are not finished (a role sees its own, superusers all), and function `datalink.cancel_update(path [, token])` cancels them, so that the datalinker deletes their new copies
 
 Version 0.25

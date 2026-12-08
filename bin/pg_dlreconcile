@@ -20,7 +20,7 @@ use File::Find;
 use Getopt::Std;
 use Config;
 
-our $VERSION = '0.26';
+our $VERSION = '0.26.1208';
 
 my %opt;
 getopts('hvs:d:p:', \%opt) or usage(2);

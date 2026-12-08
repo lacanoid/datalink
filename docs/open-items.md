@@ -78,6 +78,14 @@ PgConf Asia 2019 talk) and other implementations:
   darold has `dl_keep_max_copies`. Backups could also be kept as long as a
   retained database backup may need them (retention tied to the database's
   point in time recovery window). Either would keep disks from filling up.
+  Proposal: the number of versions to keep (NULL = unlimited) is copied into
+  `dl_linked_files` when a file is linked, from the first of: the column
+  (left out for now: `attfdwoptions` is not dumped for tables, but a
+  superuser can restore it with `update pg_attribute`, e.g. `pg_dlbackup`;
+  `attoptions` is dumped, but restoring it fails), the directory
+  (`keep=5` in `diroptions`), the database's `datalink.keep` (only as set
+  with `ALTER DATABASE ... SET`, from `pg_db_role_setting`; a session's `SET`
+  is ignored).
 - **Backups on the same file system.** Our backups are next to the files
   (`path#token`), so a lost disk loses both. An optional archive directory
   (on another file system) or archive command?
@@ -88,10 +96,10 @@ PgConf Asia 2019 talk) and other implementations:
   copy is still the linked one.
 
 
-- Statements after `main()` (`$|=1`, `our` initialisations such as `@wget`)
-  never run, as `main()` does not return.
-- Dead code: `wget()`, commented out blocks.
-- Option `-I` has no effect any more and could be removed.
+- Statements after `main()` in `pg_datalinker` (`$|=1`, `our`
+  initialisations such as `$dbmeta = {}`) never run, as `main()` does not
+  return.
+- Dead code: commented out blocks.
 
 From ROADMAP.md
 ---------------
@@ -138,10 +146,6 @@ Done: `pg_dlbackup` (database and linked files from one snapshot), the
 restore mode (`datalink.restore = on`, superusers only, for `pg_restore`),
 `pg_dlreconcile` (reports only). Open:
 
-- **`set_online()`** (offline files for dump and restore) is replaced by the
-  restore mode, and has a hole: while files are offline, a datalink to an
-  offline path is accepted from any table and column (`dl_datalink_ref()`),
-  taking over the file and its token. Remove it?
 - **Plain `pg_restore` without the restore mode** still leaves tables with
   linked files empty ("external file already linked"), and `pg_restore`
   only reports "errors ignored on restore".
@@ -189,10 +193,3 @@ Tests and packaging
 - `/usr/sbin/pg_dlfuse` (and `pg_datalinker`) are symlinks to `pg_wrapper`:
   copying a new binary over them overwrites `pg_wrapper` itself. Install into
   `/usr/lib/postgresql/*/bin/` instead.
-
-Documentation
--------------
-
-- The hint "Is is suggested that pg_datalinker is running" (DATALINK WARNING -
-  datalinker recommended) has a typo; fixing it changes many expected test
-  outputs.

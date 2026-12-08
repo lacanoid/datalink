@@ -17,9 +17,19 @@ This extension differs from the SQL standard in following:
 * tokens are embedded in file names before the name, separated with `~`, as in `/dir/TOKEN~file.txt`
   (`;`, `,`, `_`, `:` and `@` are accepted too)
 * changes to files are applied by the datalinker after the transaction commits, not as part of it
-  (see [Transactions](transactions.md)), and there is no RECONCILE utility (see [Recovery](recovery.md))
+  (see [Transactions](transactions.md)). `pg_dlreconcile` (`dlfs check`) reports where files and
+  database differ, but does not fix anything yet (see [Recovery](recovery.md))
 * the link control options of a column can be changed (`datalink.modlco()`), also when it has values,
   for some changes
+
+## Backup and disk space
+
+* a dump of the database does not contain the linked files; restore it with `pg_dlbackup`, or with
+  `pg_restore` in restore mode, see [Backup and restore](backup.md)
+* the datalinker never deletes old versions of files (`file#token`, kept with RECOVERY YES),
+  so they keep taking up disk space until deleted by hand
+* directory privileges (`datalink.directory`, `datalink.access`) are not in the dump; they are
+  loaded from `/etc/postgresql-common/dl_directory` (written by `dlfs save`) when the extension is created
 
 ## Operating system
 

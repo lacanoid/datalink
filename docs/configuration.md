@@ -66,7 +66,8 @@ Columns:
 - `dirlco` - link control options
 - `dirurl` - URL of the directory on a web server, to make HTTP URLs of files with `DLURLCOMPLETE()`
   (see [Datalink File Filter](dlff.md))
-- `diroptions` - other options
+- `diroptions` - other options, as `name=value` (reserved: `keep`, the number of old versions
+  of files to keep, is planned, see [Open items](open-items.md))
 
 For example:
 
@@ -74,6 +75,8 @@ For example:
            where dirpath='/var/www/datalink/';
 
 Directories can be viewed by using `dlfs dirs` shell command.
+`dlfs save` writes them, with their privileges, to `/etc/postgresql-common/dl_directory`,
+from where `create extension datalink` loads them (for example in a restored database).
 
 ### directory access privileges
 Exploded permissions for directories are available

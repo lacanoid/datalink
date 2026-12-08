@@ -2,7 +2,7 @@
 # pg_datalinker - SQL/MED datalinker daemon
 # version 0.26 by lacanoid@ljudmila.org
 
-our $version="0.26.1207";
+our $version="0.26.1208";
 our $lockid=0x41444154494c4b4e; # "DATALINK" as ASCII, held while working
 our $lockid2=$lockid+1;         # "DATALINO", held between rounds, see datalink.commit()
 
@@ -30,7 +30,6 @@ our $opt_r = 10; # when fatal error wait this long then restarts
 our $opt_C = 0;  # only check configuration
 our $opt_D = 1;  # really delete linked files with ON UNLINK DELETE
 our $opt_E = 1;  # call datalink.dl_expire()
-our $opt_I = 1;  # no longer used: file operations are always internal, see path_open()
 our $opt_O = 1;  # when restoring permissions, perhaps set owner to relowner
 our $opt_R = 1;  # recover old files from backups
 our $macOS = 0;  # running on macOS
@@ -90,7 +89,6 @@ exit 1;
 
 #---------------------------------------
 
-our @wget = qw{wget --verbose --adjust-extension --span-hosts --convert-links --backup-converted --page-requisites};
 our $dbh;
 our $dbmeta = {};
 our %q;
@@ -1139,29 +1137,6 @@ sub sys {
         $sysex = $ex;
     }
     if($?) { log_err('SYSERR',"@args failed: $?"."; ".$syserr); }
-}
-
-########################################
-# run wget to arhive webpages (not used yet)
-
-sub wget {
-    my ($u)=@_;
-    my @c = @wget;
-    push @c,$u;
-
-    my $start_time = [Time::HiRes::gettimeofday()];
-
-    chdir($config{url_archive});
-    run [ @c ], '2>', \my $res;
-
-    my %rc;
-    while($res=~s/response\.\.\.\s*(\d+)//) {
-    $rc{$1}++;
-    }
-
-    my $diff = Time::HiRes::tv_interval($start_time);
-
-    return {'t'=>$diff, 'rc'=>\%rc };
 }
 
 ########################################

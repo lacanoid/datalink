@@ -1,6 +1,6 @@
 /*
  dlcat - PostgreSQL SQL/MED Datalink File Filter `cat` utility
- version 0.25.1231
+ version 0.26.1208
 */
 #include <stdio.h>
 #include <stdlib.h>

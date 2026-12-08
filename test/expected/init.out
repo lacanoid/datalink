@@ -103,7 +103,6 @@ select p.pronamespace::regnamespace,p.oid::regprocedure,l.lanname,obj_descriptio
  datalink     | revision(datalink,integer)                                                                   | sql      | Return a particular datalink revision
  datalink     | revisions(datalink)                                                                          | sql      | All available previous revisions of a datalink
  datalink     | revisions(file_path)                                                                         | plpgsql  | All available previous revisions of a file as datalinks
- datalink     | set_online(boolean)                                                                          | plpgsql  | Set datalink online status for dump/restore
  datalink     | stat(datalink)                                                                               | sql      | Return info record from stat(2)
  datalink     | stat(file_path)                                                                              | plperlu  | Return info record from stat(2)
  datalink     | uri_get(datalink,text)                                                                       | sql      | Get (extract) parts of datalink URI
@@ -144,6 +143,6 @@ select p.pronamespace::regnamespace,p.oid::regprocedure,l.lanname,obj_descriptio
  datalink     | require_datalinker(integer,text)                                                             | plpgsql  | 
  datalink     | revoke(text,file_path,name)                                                                  | plpgsql  | 
  datalink     | uuid_generate_v4()                                                                           | c        | 
-(119 rows)
+(118 rows)
 
 truncate datalink.dl_directory;  -- clean for tests

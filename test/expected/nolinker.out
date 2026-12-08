@@ -31,14 +31,14 @@ insert into sample_datalinks6 (link)
 values (dlvalue('/var/www/datalink/installcheck/utf8.txt','FS','Sample file datalink 1'));
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/utf8.txt
 update sample_datalinks6 set link2 = link;
 ERROR:  DATALINK EXCEPTION - external file already linked
 DETAIL:  from public.sample_datalinks6.link as '/var/www/datalink/installcheck/utf8.txt'
 CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 112 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
-PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 87 at PERFORM
+PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 78 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
 update sample_datalinks6 set link = link2;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
@@ -72,7 +72,7 @@ insert into sample_datalinks6 (link)
 values (dlvalue('/var/www/datalink/installcheck/utf8.txt','FS','Sample file datalink 2'));
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/utf8.txt
 insert into sample_datalinks6 (link)
 values (dlvalue('http://www.debian.org/tmp/CHANGELOG.md',null,'Weblink'));
@@ -99,7 +99,7 @@ update sample_datalinks6
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/utf8.txt
 update sample_datalinks6 set link2 = link, link = null;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
@@ -108,7 +108,7 @@ update sample_datalinks6 set link2 = null, link = link2;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/utf8.txt
 create table sample_datalinks7 as 
 select * 
@@ -119,7 +119,7 @@ NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
 insert into sample_datalinks6 (link) values (dlvalue('/var/www/datalink/installcheck/test1.txt'));
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test1.txt
 select link::jsonb-'b' from sample_datalinks6; truncate sample_datalinks6;
                         ?column?                        
@@ -149,7 +149,7 @@ update datalink.columns set integrity = 'NONE'
  where table_name = 'my_table2';
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
 NOTICE:  DATALINK DDL:TRIGGER on public.my_table2
@@ -314,7 +314,7 @@ select datalink.dl_url_makeinsight('http://server/dir/file.ext','11111111-2222-3
 insert into sample_datalinks6 (link) values (dlvalue('/var/www/datalink/installcheck/test1.txt#11111111-2222-3333-4444-abecedabeced'));
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test1.txt
 select dlurlcomplete(link),dlurlpath(link) from sample_datalinks6;
                                      dlurlcomplete                                     |                                     dlurlpath                                      
