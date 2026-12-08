@@ -28,16 +28,15 @@ update datalink.columns
  where table_name='sample_datalinks2' and column_name='link';
 
 insert into sample_datalinks2 (link)
-values (dlvalue('https://www.wikipedia.org/','URL','Sample HTTPS datalink'));
-
-insert into sample_datalinks2 (link)
 values (dlvalue('http://blah','URL','Broken datalink'));
 
 select dlurlcomplete(link), link::jsonb->>'b' is not null as has_token from sample_datalinks2;
 
+-- local files only: web URLs are checked in the test network
 create table sample_datalinks3 as 
 select *
-  from sample_datalinks;
+  from sample_datalinks
+ where link is null or datalink.is_local(link);
 
 update datalink.columns
    set link_control='FILE', integrity='SELECTIVE'
@@ -53,5 +52,4 @@ create table efiles0 ( file file );
 create table efiles1 ( file rfile );
 create table efiles2 ( file efile );
 
-insert into efiles1 values (dlvalue('https://www.wikipedia.org/','URL','Sample HTTPS datalink'));
 insert into efiles1 values (dlvalue('http://blahXXXX','URL','Broken datalink'));

@@ -80,7 +80,7 @@ Tokens are embedded in file names before the name, separated with `~`, as in
 `/var/www/datalink/738a74c2-4126-4350-947b-e9f0c0735411~test1.txt`
 (`;`, `,`, `_`, `:` and `@` are accepted as separators too).
 
-The datalinker masks tokens in its log (all but the first 4 hex digits), as the log may be readable
+The datalinker masks tokens in its log (only the first 4 hex digits are shown, followed by `...`), as the log may be readable
 by others; only its trace output (`-t`) shows them in full.
 
 The datalinker

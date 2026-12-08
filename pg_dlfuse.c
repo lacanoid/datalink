@@ -365,9 +365,36 @@ static int dl_write(const char *path, const char *buf, size_t size,
 	return (res == -1) ? -errno : res;
 }
 
+/*
+ * Record that a file opened for writing with a write token has been closed
+ * again (all its file descriptors: FUSE calls release once, after the last
+ * one). Only then can the new version be linked, with DLNEWCOPY(): a file
+ * descriptor still open could write to the file after it has been linked
+ * and made immutable, as Linux checks the flag only when opening.
+ */
+static void mark_closed(const char *path) {
+	PGconn *conn = get_conn();
+	if (!conn) return;
+	for (int attempt = 0; attempt < 2; attempt++) {
+		if (PQstatus(conn) != CONNECTION_OK) PQreset(conn);
+		if (PQtransactionStatus(conn) != PQTRANS_IDLE)
+			PQclear(PQexec(conn, "ROLLBACK"));
+		const char *paramValues[1] = { path };
+		PGresult *res = PQexecParams(conn,
+			"SELECT datalink.dl_file_closed($1)",
+			1, NULL, paramValues, NULL, NULL, 0);
+		int ok = PQresultStatus(res) == PGRES_TUPLES_OK;
+		PQclear(res);
+		if (ok) return;
+		if (PQstatus(conn) == CONNECTION_OK) break;   /* real error */
+	}
+	fprintf(stderr, "pg_dlfuse: could not record that %s was closed: %s",
+	        path, PQerrorMessage(conn));
+}
+
 static int dl_release(const char *path, struct fuse_file_info *fi) {
-	(void) path;
 	close(fi->fh);
+	if ((fi->flags & O_ACCMODE) != O_RDONLY) mark_closed(path);
 	return 0;
 }
 
@@ -453,6 +480,7 @@ static int dl_truncate(const char *path, off_t size, struct fuse_file_info *fi) 
 		res = ftruncate(fd, size);
 		int err = errno;
 		close(fd);
+		mark_closed(path);
 		errno = err;
 	}
 	return (res == -1) ? -errno : 0;

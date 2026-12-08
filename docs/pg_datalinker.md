@@ -152,6 +152,12 @@ These settings are on, and are set at the top of the program:
   linux and elsewhere, where database user is same as OS user.
 - `$opt_r`: after a fatal error, wait this many seconds (10) and restart.
 
+Stopping
+--------
+
+On SIGTERM (as sent by `dlfs stop` and `systemctl stop`), SIGINT or SIGQUIT the datalinker finishes
+the job at hand, releases its locks, logs `END` and exits.
+
 Logging
 -------
 
@@ -161,13 +167,13 @@ Each message is a line `WHAT:data`. Always logged are:
 - `LINK`, `RELINK`, `UNLINK` - with time, table owner, link control options and path
 - `RETRY` - a link interrupted earlier is done again
 - `BACKUP` - a backup copy is made
-- `PURGE` - a file from postgres is purged (kind and state of its transaction, path)
+- `PURGE` - how many files from postgres were purged (deleted) and kept, after each purge
 - `WARNING:...` and `ERROR:...` (see [Errors](errors.md#user-content-datalinker-errors))
 
 With `-v`, each step is logged as well: `CHOWN`, `CHMOD`, `CHATTR`, `DELETE`, `REPLACE`, `RECOVER`,
-`KEEP` (a file not purged), `SYS` (a command run), and stack traces with some errors.
+`PURGE` and `KEEP` for each file purged or kept, `SYS` (a command run), and stack traces with some errors.
 
-Tokens give access to files, so they are masked in the log (all but the first 4 hex digits),
+Tokens give access to files, so they are masked in the log (only the first 4 hex digits are shown, followed by `...`),
 also in the output of commands and in warnings. Only the trace output (`-t`) is not masked.
 
 [Datalink manual](README.md)

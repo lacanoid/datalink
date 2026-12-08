@@ -3706,6 +3706,9 @@ create table dl_new_files (
    v = vacuum, to be deleted
    */
   ops char[] default '{}',
+  /* ops values:
+   c = closed: written through /dlfs, and the file closed again
+   */
   oldlink datalink,
   options jsonb,
   token dl_token unique
@@ -3787,6 +3790,16 @@ BEGIN
    -- (opened for write) until it is finished here
    -- the file now belongs to this transaction: the purge leaves it alone
    -- until the link job of this transaction has moved it into place
+   -- a file opened for write through /dlfs must have been closed again:
+   -- a file descriptor still open could write after the file is linked
+   -- and made immutable (Linux checks the flag only when opening)
+   if exists (select 1 from datalink.dl_new_files
+               where token = t and kind = 'f' and not 'c' = any(ops)) then
+     raise exception 'DATALINK EXCEPTION - file is still open for writing'
+     using errcode = 'HW310',
+            detail = 'the new version of the file is still open for writing through /dlfs',
+              hint = 'close the file first';
+   end if;
    update datalink.dl_new_files
       set kind='t', txid=pg_current_xact_id()
     where token = t
@@ -3823,6 +3836,33 @@ $$
 set search_path=pg_catalog,pg_temp;
 
 --------------------------------------------------------------- ---------------
+-- pg_dlfuse: a file opened for write with a write token has been closed
+-- again. Not for public: a writer who could call it could keep the file
+-- open, and write to it after it has been linked.
+create or replace function dl_file_closed(file_path)
+returns file_path language plpgsql strict as $$
+declare
+  m text[];
+  r record;
+begin
+  m := regexp_matches($1,
+    '^(.*/)(([[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12})[,;_:@~])?(.*)$',
+    'i');
+  if m[3] is null then return null; end if;
+  update datalink.dl_new_files
+     set ops = array_append(ops,'c')
+   where token = m[3]::datalink.dl_token and kind = 'f'
+     and not 'c' = any(ops)
+  returning path into r;
+  return r.path;
+end
+$$
+set search_path=pg_catalog,pg_temp;
+revoke execute on function dl_file_closed(file_path) from public;
+comment on function dl_file_closed(file_path)
+     is 'pg_dlfuse: a file opened for write with a write token has been closed';
+
+--------------------------------------------------------------- ---------------
 -- write tokens made with DLURLPATHWRITE() which are not finished
 create view updates_in_progress as
 select regexp_replace(nf.path,'#[^#/]*$','')::datalink.file_path as path,
@@ -3830,7 +3870,7 @@ select regexp_replace(nf.path,'#[^#/]*$','')::datalink.file_path as path,
        case when pg_xact_status(nf.txid) = 'aborted' then 'ABORTED'
             when nf.kind = 'f' and (nf.expires is not null
                                     or pg_xact_status(nf.txid) = 'in progress')
-            then 'IN USE'
+            then case when 'c' = any(nf.ops) then 'WRITTEN' else 'IN USE' end
             when pg_xact_status(nf.txid) = 'in progress' then 'UNUSED'
             when nf.expires is null then 'ENDED'
             when nf.expires <= now() then 'EXPIRED'

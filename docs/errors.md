@@ -156,6 +156,11 @@ You are using `dlurlpathwrite()` with a datalink value which is not the current 
 of the linked file: the file has been replaced since the value was read.
 Read the datalink again.
 
+### HW310 DATALINK EXCEPTION - file is still open for writing
+
+The new copy of the file, made with `dlurlpathwrite()`, is still open for writing through `/dlfs`.
+Close it, then link it with `DLNEWCOPY()` (or back it out with `DLPREVIOUSCOPY()`).
+
 
 Datalinker errors
 -----------------

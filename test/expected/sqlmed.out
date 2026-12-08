@@ -416,6 +416,36 @@ select substr(link) from lt;
  new version
 (1 row)
 
+-- a file opened for write through /dlfs must be closed before it is linked
+select dlurlpathwrite(link,'1 hour') as w from lt \gset
+WARNING:  DATALINK WARNING - dblink extension recommended
+DETAIL:  Extension dblink is needed for automatic delete of files from aborted transactions
+HINT:  Install dblink extension
+WARNING:  DATALINK WARNING - datalinker recommended
+DETAIL:  Datalinker is needed to purge files created from aborted transactions
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+select datalink.dl_authorize(:'w','w') is not null as opened;
+ opened 
+--------
+ t
+(1 row)
+
+\set VERBOSITY terse
+update lt set link = dlnewcopy(:'w'); -- err, still open for writing
+ERROR:  DATALINK EXCEPTION - file is still open for writing
+\set VERBOSITY default
+select datalink.dl_file_closed(regexp_replace(:'w','^/dlfs','')) is not null as closed;
+ closed 
+--------
+ t
+(1 row)
+
+update lt set link = dlnewcopy(:'w'); -- ok
+NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
+WARNING:  DATALINK WARNING - datalinker recommended
+DETAIL:  Datalinker process should be running to finalize your commits.
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/utf8.txt
 drop table lt;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
 update datalink.directory 

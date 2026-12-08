@@ -74,10 +74,21 @@ our %commands = (
     check     => [1, sub { run_tool('pg_dlreconcile',@_) }],
 );
 
+# commands which need root: they change the system configuration, control
+# the services, or read files only root can read (the log, linked files)
+our %root_only = map { $_ => 1 } qw(init add del save bind unbind
+    start restart stop enable disable log check);
+our $is_root = ($> == 0);
+
 # run one command; returns false for an unknown command
 sub dispatch {
     my ($operation,@args) = @_;
     my $c = $commands{$operation} or return 0;
+    if($root_only{$operation} && !$is_root) {
+        print STDERR "dlfs: '$operation' must be run as root\n";
+        $tool_status = 1;
+        return 1;
+    }
     # (re)load the configuration, which commands may have changed
     $has_bind = 0; services_load();
     config_load() if $c->[0];
@@ -95,7 +106,7 @@ repl();
 exit 0;
 
 sub usage {
-print STDERR qq{PostgreSQL datalink file manager control program version $version
+my $text = qq{PostgreSQL datalink file manager control program version $version
 Usage: $0 [<command> [arguments...]]
 Without a command, reads commands interactively (help, quit).
 Commands:
@@ -105,7 +116,7 @@ Commands:
 
     list                 - list all registered file systems (directories)
     add <path>           - register a file system (directory)
-    del <path>           - unregister a file system (directory)
+    del [-f] <path>      - unregister a file system (directory)
 
     dirs                 - show managed directories
     files                - show linked files
@@ -123,6 +134,12 @@ Commands:
     log                  - monitor file manager log
 
 };
+# other users see only the commands they can use
+unless($is_root) {
+    $text = join '', grep { !(/^    (\w+)\b/ && $root_only{$1}) } split /^/m, $text;
+    $text .= "Other commands need root.\n\n";
+}
+print STDERR $text;
 }
 
 # read and run commands, interactively when on a terminal
@@ -337,15 +354,47 @@ sub config_add {
     }
 }
 # create inital system configuration if there is none
+# del [-f] <path>: without -f, asks before removing a prefix with linked
+# files below it (refuses if it cannot ask), as the datalinker no longer
+# handles (unlinks, restores) the files below a prefix which is removed
 sub config_del {
-    my ($path)=@_;
+    my $force = grep { $_ eq '-f' } @_;
+    my ($path) = grep { $_ ne '-f' } @_;
     $path =~ s|/+$||; if(!$path) {return}; $path="$path/";
-    foreach my $i (0 .. $#{$config{prefix}}) {
-        if($config{prefix}[$i] eq $path) {
-            delete ${$config{prefix}}[$i];
-            config_save();
+    my ($i) = grep { $config{prefix}[$_] eq $path } 0 .. $#{$config{prefix}};
+    if(!defined $i) { log_err("NO PREFIX","Not a prefix: $path"); $tool_status = 1; return; }
+    unless($force) {
+        my $n = linked_below($path);
+        if(!defined $n || $n > 0) {
+            my $what = defined $n
+                ? "$n linked file(s) below $path: the datalinker will no longer handle them."
+                : "Cannot check the database for linked files below $path.";
+            if(-t STDIN && -t STDOUT) {
+                print "$what\nRemove the prefix anyway? [y/N] ";
+                my $answer = <STDIN>;
+                unless(defined $answer && $answer =~ /^\s*y(es)?\s*$/i) {
+                    print "Not removed\n"; return;
+                }
+            } else {
+                log_err("LINKED","$what Not removed; use del -f to remove it anyway.");
+                $tool_status = 1; return;
+            }
         }
     }
+    splice @{$config{prefix}}, $i, 1;
+    config_save();
+}
+
+# number of files linked below a prefix, undef if the database cannot be reached
+sub linked_below {
+    my ($path) = @_;
+    my $db = DBI->connect($config{dsn},undef,undef,{PrintError=>0,RaiseError=>0})
+        or return undef;
+    my ($n) = $db->selectrow_array(
+        q{select count(*) from datalink.dl_linked_files where left(path,length($1)) = $1},
+        undef, $path);
+    $db->disconnect;
+    return $n;
 }
 
 ########################################

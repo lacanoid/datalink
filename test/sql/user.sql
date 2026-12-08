@@ -26,6 +26,9 @@ reset role;
 --insert into datalink.dl_access_web values ('http://www.ljudmila.org','SELECT','datalink_test_user'::regrole);
 set role datalink_test_user;
 --select datalink.has_web_privilege('http://www.ljudmila.org'); -- yes
+savepoint p0;
+select datalink.dl_file_closed('/var/www/datalink/x'); -- err, only for pg_dlfuse
+rollback to p0;
 reset role;
 
 update datalink.columns

@@ -175,6 +175,14 @@ update lt set link = datalink.write_text(link,'new version'); -- ok
 update lt set link = datalink.write_text(:'old'::datalink,'lost update'); -- err, invalid write token
 \set VERBOSITY default
 select substr(link) from lt;
+-- a file opened for write through /dlfs must be closed before it is linked
+select dlurlpathwrite(link,'1 hour') as w from lt \gset
+select datalink.dl_authorize(:'w','w') is not null as opened;
+\set VERBOSITY terse
+update lt set link = dlnewcopy(:'w'); -- err, still open for writing
+\set VERBOSITY default
+select datalink.dl_file_closed(regexp_replace(:'w','^/dlfs','')) is not null as closed;
+update lt set link = dlnewcopy(:'w'); -- ok
 drop table lt;
 
 update datalink.directory 

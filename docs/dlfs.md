@@ -14,7 +14,8 @@ It consists of two parts:
 dlfs
 -----
 
-PostgreSQL datalink file manager control program. Run it as `root`.
+PostgreSQL datalink file manager control program. Most commands need `root`; other users can use
+`show`, `list`, `dirs`, `files`, `usage`, `status` and `ps` (`help` shows only these to them).
 Give a command as its argument, as in `dlfs status`, or start `dlfs` without one to type
 commands interactively (`help` lists them, `quit` or Ctrl-D leaves):
 
@@ -34,7 +35,7 @@ Commands:
 
         list                 - list all registered file systems (directories)
         add <path>           - register a file system (directory)
-        del <path>           - unregister a file system (directory)
+        del [-f] <path>      - unregister a file system (directory)
 
         dirs                 - show managed directories
         files                - show linked files
@@ -53,7 +54,9 @@ Commands:
 
 `bind` writes the service `pg_datalink` to `/etc/postgresql-common/pg_service.conf`, and
 `add` and `del` change the prefix file `/etc/postgresql-common/pg_datalinker.prefix`
-(see [Configuration](configuration.md)). A typical setup:
+(see [Configuration](configuration.md)). If files are linked below a prefix, `del` asks before
+removing it, as the datalinker will no longer handle those files; `-f` removes it without asking.
+A typical setup:
 
     # dlfs bind mydb 5432
     # dlfs add /var/www/datalink/

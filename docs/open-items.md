@@ -15,9 +15,9 @@ Security
 - **Renaming directories breaks INTEGRITY ALL.** Linked files are immutable,
   but the directories they are in are not: their owner can rename or move a
   directory, and the linked files with it. A file system filter could refuse
-  to rename directories with linked files. Options: document it; make the
-  datalinker set the append-only flag (`chattr +a`) on directories with
-  linked files (entries can be added, not removed or renamed). Now
+  to rename directories with linked files. The append-only flag (`chattr +a`)
+  on such directories is not a good fit: it also prevents deleting files
+  (ON UNLINK DELETE, the purge) and replacing them (new versions). Now
   `pg_dlfuse` refuses a file which is not the one linked, and
   `pg_dlreconcile` reports it (REPLACED).
 - **Backups of directories.** Files are now backed up from the open file to
@@ -25,9 +25,6 @@ Security
   directory with RECOVERY YES is still copied with `cp -a` by path (and
   recursively), where a symlink put in place between the check and the copy
   is followed, and an interrupted copy leaves a partial backup.
-- **FUSE writers open across a commit.** A file descriptor opened for writing
-  through `pg_dlfuse` before the file is linked can still write after the
-  file has been made immutable, as Linux checks the flag only at open time.
 - **FUSE shows directories outside prefixes.** On hold.
 - **Decision:** should read and write tokens be the same. (The `www-data`
   group can read READ ACCESS DB files: decided, as it is.)
@@ -78,16 +75,16 @@ PgConf Asia 2019 talk) and other implementations:
   `attoptions` is dumped, but restoring it fails), the directory
   (`keep=5` in `diroptions`), the database's `datalink.keep` (only as set
   with `ALTER DATABASE ... SET`, from `pg_db_role_setting`; a session's `SET`
-  is ignored).
+  is ignored), and maybe a default in the datalinker's own configuration.
+  Protecting versions which database backups need: a file in
+  `/etc/postgresql-common` holding a date; while it is there, the datalinker
+  deletes no versions newer than that date (the oldest backup which may
+  still be restored).
 - **Backups on the same file system.** Our backups are next to the files
   (`path#token`), so a lost disk loses both. An optional archive directory
   (on another file system) or archive command?
 
 
-- Statements after `main()` in `pg_datalinker` (`$|=1`, `our`
-  initialisations such as `$dbmeta = {}`) never run, as `main()` does not
-  return.
-- Dead code: commented out blocks.
 
 From ROADMAP.md
 ---------------
@@ -123,7 +120,6 @@ Privileges:
 Datalinker:
 
 - Restore files only with RECOVERY YES.
-- Signal handler for a graceful exit.
 
 Backup and restore
 ------------------
@@ -157,6 +153,9 @@ restore mode (`datalink.restore = on`, superusers only, for `pg_restore`),
   `pg_basebackup`.
 - **Retention tied to backups**: delete versions (`path#token`) not linked
   and older than the oldest backup that may still be restored.
+- **Backups from another machine**: `pg_dlbackup` runs on the database
+  server's host now. Backing up over the network (`pg_dump` from afar,
+  `rsync` over ssh), and a mode which copies only the files (with `-l`).
 - **Standby and failover.** The files are on the database server's host. A
   standby on another host needs the files on shared or replicated storage,
   and a datalinker there after promotion (then `pg_dlreconcile`).
@@ -169,32 +168,13 @@ Without the file system (`/dlfs`)
   (from `DLURLPATHWRITE()`), which would give the full functionality without
   `/dlfs`. Both are stopgaps; `/dlfs` is preferred.
 
-dlfs
-----
-
-- **Root and other users.** `dlfs` should check whether it runs as root
-  (`$>`), and hide and refuse the commands that need root (`bind`,
-  `unbind`, `add`, `del`, `save`, `start`, `stop`, `restart`, `enable`,
-  `disable`, `check`) for other users, in `help` and in the REPL. `show`,
-  `list`, `dirs`, `files`, `usage`, `status`, `ps` work for everyone
-  (`log` if the log is readable).
-- **`dlfs del` of a prefix with linked files.** It removes the prefix from
-  the prefix file without a question, and the datalinker then no longer
-  handles (e.g. unlinks or restores) the files below it. Ask for
-  confirmation, or require `-f`, when files are linked below it. Count
-  them in `datalink.dl_linked_files` (`path` starting with the prefix,
-  `like` with `%` and `_` escaped). `datalink.usage` groups by the file's
-  own directory, not by prefix, and calls `stat()` on every file, so it is
-  slow for this. `dlfs del` is in `dlfs` itself (`config_del()`), not in
-  `pg_datalinker`.
-
 Tests and packaging
 -------------------
 
-- The `selective` and `link` tests need network access (DNS); without it
-  they fail only where web URLs are checked.
+- The test `network` needs network access (DNS and the web). Its expected
+  output was written by hand: check it on a machine with network access.
 - Upgrade path (maybe by splitting `datalink.sql` into idempotently loadable
-  files). Low priority.
+  files), once there is a release to upgrade from. Low priority.
 - `/usr/sbin/pg_dlfuse` (and `pg_datalinker`) are symlinks to `pg_wrapper`:
   copying a new binary over them overwrites `pg_wrapper` itself. Install into
   `/usr/lib/postgresql/*/bin/` instead.

@@ -1,0 +1,51 @@
+\pset null _null_
+\set VERBOSITY default
+\set CONTEXT never
+SET client_min_messages = notice;
+SET search_path = public,datalink;
+-- These tests need network access (DNS and the web):
+-- without it, the web URLs are reported as not existing.
+-- INTEGRITY SELECTIVE checks that web URLs exist
+create table web_links (
+  id serial,
+  link datalink
+);
+update datalink.columns
+   set link_control='FILE', integrity='SELECTIVE'
+ where table_name='web_links' and column_name='link';
+NOTICE:  DATALINK DDL:TRIGGER on public.web_links
+insert into web_links (link)
+values (dlvalue('https://www.wikipedia.org/','URL','Sample HTTPS datalink')); -- ok
+insert into web_links (link)
+values (dlvalue('http://www.archive.org','URL','Sample datalink')); -- ok
+insert into web_links (link)
+values (dlvalue('http://blah','URL','Broken datalink')); -- err
+ERROR:  DATALINK EXCEPTION - referenced file does not exist
+URL:  http://blah
+DETAIL:  CURL error 6 - Couldn't resolve host name
+HINT:  make sure URL is correct and referenced file actually exists
+CONTEXT:  PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 49 at RAISE
+PL/pgSQL function datalink.dl_trigger_table() line 99 at assignment
+select dlurlcomplete(link), link::jsonb->>'b' is not null as has_token from web_links;
+       dlurlcomplete        | has_token 
+----------------------------+-----------
+ https://www.wikipedia.org/ | f
+ http://www.archive.org     | f
+(2 rows)
+
+-- a column with web URLs cannot be changed to INTEGRITY ALL
+create table web_files ( file datalink(1) );
+NOTICE:  DATALINK DDL:TRIGGER on public.web_files
+insert into web_files values (dlvalue('https://www.wikipedia.org/','URL','Sample HTTPS datalink'));
+update datalink.columns set integrity = 'ALL' where table_name = 'web_files'; -- err not local
+WARNING:  DATALINK WARNING - datalinker recommended
+DETAIL:  Datalinker process should be running to finalize your commits.
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+ERROR:  DATALINK EXCEPTION - invalid datalink construction
+DETAIL:  column public.web_files.file contains datalinks which reference non local files
+HINT:  make sure you are using a file: URL scheme
+CONTEXT:  PL/pgSQL function datalink.modlco(regclass,name,datalink.dl_lco) line 98 at RAISE
+SQL statement "SELECT datalink.modlco(regclass(old.table_name),old.column_name,my_lco)"
+PL/pgSQL function dl_trigger_columns() line 28 at PERFORM
+drop table web_links;
+drop table web_files;
