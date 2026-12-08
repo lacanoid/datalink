@@ -79,8 +79,9 @@ Version 0.26
 - fixed: a new version finished with `DLNEWCOPY()` in another transaction than the one which called `dlurlpathwrite()` could be purged by the datalinker before it was put in place, losing the new version. `dl_file_done()` now gives the new copy to the transaction which links it
 - the datalinker records the address (`{dev,inode}`) of a file as it is after linking, in `address` and `info.addr` (before, `info.addr` was that of the file replaced by a new version)
 - `pg_dlfuse` refuses to open a linked file which is not the one which was linked (its `{dev,inode}` differs from `address`)
-- lost updates are prevented also with WRITE ACCESS ADMIN, and for all ways of making a new version (`DLNEWCOPY()`, `dlreplacecontent()`, `write_text(datalink)`, `write(datalink)`): an update with a new version not made from the current one fails (HW309). Backing out a write token with `DLPREVIOUSCOPY()` also needs the datalink to be current (and now works with WRITE ACCESS TOKEN)
-- several writes of a file with `dlurlpathwrite()` can be in progress: the first to update the datalink wins (error HW308 is gone)
+- `dlurlpathwrite()` with WRITE ACCESS TOKEN: several writes of a file can be in progress, the first to update the datalink wins (the others fail, HW004, as their old token is not the current one). With WRITE ACCESS ADMIN, which allows any update, only one write can be in progress (HW308), as before
+- backing out a write token with `DLPREVIOUSCOPY()` works with WRITE ACCESS TOKEN (the old token was missing), and only while the datalink is current
+- the unlinks of `TRUNCATE`, `modlco()` and dropped tables and columns are done in path order
 - the datalinker's log file (`-l`) is made readable by root only (0600, owned by root); a symbolic link or a file with other hard links is refused, as `/var/log/postgresql` is writable by `postgres`
 - all programs (`dlfs`, `pg_dlbackup`, `pg_dlreconcile`, `pg_dlfuse`, `dlcat`) carry the same version as `pg_datalinker`
 - view `datalink.updates_in_progress` lists write tokens which are not finished (a role sees its own, superusers all), and function `datalink.cancel_update(path [, token])` cancels them, so that the datalinker deletes their new copies

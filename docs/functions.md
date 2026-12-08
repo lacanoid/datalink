@@ -323,11 +323,16 @@ The write token can be used to open the file for writing once.
   write token stays valid until the datalink is updated with `DLNEWCOPY()`, or the write is backed
   out with `DLPREVIOUSCOPY()`.
 
-A file can be written by several writers at the same time, each with its own write token and
-new copy. The first one to update the datalink with `DLNEWCOPY()` wins; the others are then
-refused (HW309, *datalink not current*), so that no update silently overwrites another one
-(a *lost update*), and can cancel their write tokens. `dlurlpathwrite()` also fails (HW309) with
-a datalink value which is no longer the current one, as the file has been replaced since it was read.
+Lost updates (one write silently overwriting another) are prevented. `dlurlpathwrite()` fails
+(HW309) with a datalink value which is no longer the current one, as the file has been replaced
+since it was read. Further, depending on the column's write access:
+
+- WRITE ACCESS TOKEN: several writes of a file can be in progress, each with its own write token
+  and new copy. The first one to update the datalink wins; the update with any other is then
+  refused (HW004, its old token is not the current one), and it can be cancelled.
+- WRITE ACCESS ADMIN allows any update, so here only one write of a file can be in progress:
+  `dlurlpathwrite()` fails (HW308) while there is a write token for the file from a transaction
+  in progress, an unused one which has not expired, or one in use.
 
 Write tokens which are not finished are listed in the view `datalink.updates_in_progress`
 (a role sees its own, a superuser all of them), with the file `path`, the `owner` (the role which

@@ -1121,7 +1121,7 @@ begin
          from pg_event_trigger_dropped_objects() tdo
         where object_type = 'table'
        )
-    order by txid
+    order by txid, path
   loop
     perform datalink.dl_file_unlink(obj.path);
   end loop;
@@ -1136,7 +1136,7 @@ begin
         where object_type = 'table column'
        ) as tdo
       join datalink.dl_linked_files f on f.attrelid=tdo.regclass and f.attnum=tdo.attnum
-     order by txid
+     order by txid, path
   loop
     perform datalink.dl_file_unlink(obj.path);
   end loop;
@@ -1530,7 +1530,8 @@ begin
   if tg_op = 'TRUNCATE' then
     perform datalink.dl_file_unlink(path)
        from datalink.dl_linked_files
-      where attrelid = tg_relid; 
+      where attrelid = tg_relid
+      order by path; -- the same order every time
     return new;
   end if;
 
@@ -1601,19 +1602,6 @@ begin
                            hint = 'Supply value with valid write token (DLNEWCOPY) or set write_access to ADMIN';
               end if; -- tokens not matching
             end if; -- token
-            -- prevent lost updates: a new version (DLNEWCOPY(), also from
-            -- DLURLPATHWRITE(), DLREPLACECONTENT() and write()) must be made
-            -- from the current one, whose token it has in 'o'
-            if opt.write_access = 'ADMIN' and link1 is not null
-               and link2::jsonb->>'o' is not null
-               and link2::jsonb->>'o' is distinct from link1::jsonb->>'b' then
-              raise exception e'DATALINK EXCEPTION - datalink not current\nFILE:  %',
-                              pg_catalog.dlurlpathonly(link1)
-              using errcode = 'HW309',
-                     detail = format('the new version of the file in column %s.%I was not made from the current one',
-                                     tg_relid::regclass::text,r.column_name),
-                       hint = 'the file has been replaced meanwhile: read the datalink again, and make the new version from it';
-            end if; -- not current
             if link1::jsonb->>'a' is distinct from link2::jsonb->>'a' THEN
               raise exception 'DATALINK EXCEPTION - referenced file not valid' using
                       errcode = 'HW007',
@@ -2167,7 +2155,8 @@ begin
           -- unlink files
           perform datalink.dl_file_unlink(path)
              from datalink.dl_linked_files
-            where attrelid = my_regclass and attnum = co.attnum;            
+            where attrelid = my_regclass and attnum = co.attnum
+            order by path;
         elsif old_options.integrity < 'ALL' and new_options.integrity = 'ALL' then
           -- link files
           e := format('select %I as link from %s where %I is not null',
@@ -2390,9 +2379,8 @@ BEGIN
                     detail = 'DLURLPATHWRITE can only be used with local file URLs',
                     hint = 'make sure you are using a file: URL scheme';
   end if;
-  -- the datalink must be the current one. Several writes of a file can be
-  -- in progress: the first one to update the datalink with its new version
-  -- wins, the others are refused then (their 'o' is not current any more)
+  -- prevent lost updates: the datalink must be the current one, and with
+  -- WRITE ACCESS ADMIN no other write of the file may be in progress
   perform datalink.dl_file_write_check(link,caller);
   if not (datalink.link_control_options($1)).write_access > 'BLOCKED' then
     raise exception 'DATALINK EXCEPTION - invalid datalink' 
@@ -2449,7 +2437,7 @@ begin
   base := pg_catalog.dlurlpathonly(link);
   -- the datalink must have the token of the linked file,
   -- otherwise someone else has replaced the file in the meantime
-  select token, attrelid, attnum into lf from datalink.dl_linked_files where path = base;
+  select token, lco, attrelid, attnum into lf from datalink.dl_linked_files where path = base;
   linked := lf.token;
   -- only a linked file can be written (its token alone is not enough:
   -- the URL could be changed to that of any other file)
@@ -2474,6 +2462,49 @@ begin
                             where attrelid = lf.attrelid and attnum = lf.attnum),
                           lf.attrelid::regclass),
           hint = 'DLURLPATHWRITE() is for writing a new version of the file, to be linked with UPDATE';
+  end if;
+  -- WRITE ACCESS TOKEN: several writes can be in progress. The first one to
+  -- update the datalink wins: the others are refused then, as their old
+  -- token ('o') is not the current one. WRITE ACCESS ADMIN does not check
+  -- the old token in the update, so only one write can be in progress:
+  if (select write_access from datalink.link_control_options where lco = lf.lco) = 'TOKEN' then
+    return;
+  end if;
+  -- serialize checks for the same file until the end of the transaction,
+  -- when the write token of a concurrent call is visible
+  if not pg_try_advisory_xact_lock(1145853778,hashtext(base)) then -- 'DLWR'
+    raise exception e'DATALINK EXCEPTION - write in progress\nFILE:  %',base
+    using errcode = 'HW308',
+          detail = 'another transaction is getting a write token for this file',
+          hint = 'try again later';
+  end if;
+  -- an unfinished write token for the file prevents another one:
+  -- one from a transaction in progress, an unused one which has not
+  -- expired yet, or one in use (opened for write)
+  select nf.path, nf.kind, nf.expires, pg_xact_status(nf.txid) as xact_status,
+         nf.txid = pg_current_xact_id_if_assigned() as mine
+    into f
+    from datalink.dl_new_files nf
+   where nf.kind in ('e','f')
+     and left(nf.path,length(base)+1) = base||'#'
+     and pg_xact_status(nf.txid) is distinct from 'aborted'
+     and ( pg_xact_status(nf.txid) = 'in progress'
+           or ( nf.expires is not null
+                and (nf.kind = 'f' or nf.expires > now()) ) )
+   limit 1;
+  if found then
+    raise exception e'DATALINK EXCEPTION - write in progress\nFILE:  %',base
+    using errcode = 'HW308',
+          detail = case
+                   when f.mine
+                   then 'the file is already being written in this transaction'
+                   when f.xact_status = 'in progress'
+                   then 'the file is being written in another transaction'
+                   when f.kind = 'f'
+                   then 'the file is being written with a write token'
+                   else format('a write token for the file is valid until %s',f.expires)
+                   end,
+          hint = 'finish the write with DLNEWCOPY() or DLPREVIOUSCOPY() and the write token, cancel it with datalink.cancel_update(), or wait for it to expire';
   end if;
 end
 $$

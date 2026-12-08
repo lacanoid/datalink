@@ -41,11 +41,14 @@ the linked file in one step, after the transaction which links it has committed.
 - two transactions which update the same datalink are serialized by the row lock, like any
   other update. The second one sees the datalink of the first one after it has committed
   (or fails with a serialization error with REPEATABLE READ).
-- a new version of a file must be made from the current one: each new version records the token
-  of the version it was made from, and an update with a new version made from an older one is
-  refused (HW309). So an update cannot silently overwrite another one (a *lost update*). This holds
-  for `dlurlpathwrite()`, `DLNEWCOPY()`, `dlreplacecontent()` and `datalink.write_text(datalink, ...)`.
-  Several writes of a file can be in progress: the first one to update the datalink wins.
+- with WRITE ACCESS TOKEN, a new version of a file must be made from the current one: each new
+  version records the token of the version it was made from, and an update with one made from an
+  older version is refused (HW004). So an update cannot silently overwrite another one (a *lost
+  update*). This holds for `dlurlpathwrite()`, `DLNEWCOPY()`, `dlreplacecontent()` and
+  `datalink.write_text(datalink, ...)`. Several writes of a file can be in progress: the first one
+  to update the datalink wins.
+- WRITE ACCESS ADMIN allows any update. Here `dlurlpathwrite()` allows only one write of a file at
+  a time (HW308), and refuses a datalink value read before the file was replaced (HW309).
 
 
 Postgres and datalinker
@@ -94,8 +97,9 @@ written and linked after the transaction has ended: the file must be opened for 
 time to live has expired, and then stays valid until the datalink is updated with `DLNEWCOPY()`
 (or the write is backed out with `DLPREVIOUSCOPY()`).
 
-To prevent lost updates, the datalink can only be updated with a new version made from the
-current one (HW309); the first of several writes to update it wins.
+To prevent lost updates, `dlurlpathwrite()` refuses a datalink value which is no longer the
+current one (HW309). With WRITE ACCESS TOKEN, the first of several writes to update the datalink
+wins; with WRITE ACCESS ADMIN, only one write can be in progress (HW308).
 Unfinished write tokens are listed in the view `datalink.updates_in_progress`, and can be
 cancelled with `datalink.cancel_update()`.
 See [`dlurlpathwrite()`](functions.md#user-content-dlurlpathwrite-datalink---time_to_live-interval----text).
