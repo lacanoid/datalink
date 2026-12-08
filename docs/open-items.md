@@ -103,10 +103,6 @@ Open bugs and bug-like items moved here from `ROADMAP.md`.
 
 Bugs:
 
-- **Temporary tables.** Files linked from a temporary table stay linked (and
-  immutable) after the table is gone. Confirmed. Workaround, as superuser:
-  `select datalink.dl_file_unlink(path)`. Forbid link control on temporary
-  tables, or unlink on drop.
 - **`create table as` / `select into`** load the data before the datalink
   triggers exist, so those values are not linked. Forbid for link control > 0?
 - **DLPREVIOUSCOPY** with respect to the old token, `has_token` and read

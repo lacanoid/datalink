@@ -1116,6 +1116,21 @@ begin
             detail = format('Invalid link control options'),
             hint = 'see table datalink.link_control_options for valid link control options';
    end if;
+
+   -- files linked from a temporary table would stay linked when it is gone
+   for obj in
+     select c.regclass, c.column_name
+       from datalink.dl_columns c
+       join datalink.link_control_options o on (o.lco = c.lco)
+       join pg_catalog.pg_class r on (r.oid = c.regclass)
+      where r.relpersistence = 't' and o.integrity = 'ALL'
+   loop
+      raise exception 'DATALINK EXCEPTION' 
+            using errcode = 'HW000',
+            detail = format('Temporary table %s cannot have a datalink column with INTEGRITY ALL (%I)',
+                            obj.regclass, obj.column_name),
+            hint = 'use a regular table';
+   end loop;
  end if; -- tg_tag in (...)
 
  elsif tg_event = 'sql_drop' then
@@ -2112,6 +2127,16 @@ begin
                   detail = format('Invalid link control options (%s)',new_lco),
                   hint = 'see table datalink.link_control_options for valid link control options';
  end if; 
+
+ -- files linked from a temporary table would stay linked when it is gone
+ if new_options.integrity = 'ALL' and
+    (select relpersistence from pg_catalog.pg_class where oid = my_regclass) = 't' then
+      raise exception 'DATALINK EXCEPTION' 
+            using errcode = 'HW000',
+                  detail = format('Temporary table %s cannot have a datalink column with INTEGRITY ALL',
+                                  my_regclass),
+                  hint = 'use a regular table';
+ end if;
 
  if new_lco is distinct from co.lco then
    complicated := (old_options.integrity<'ALL' and new_options.integrity='ALL')

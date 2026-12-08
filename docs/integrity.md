@@ -119,6 +119,14 @@ To enable full referential integrity set integrity to `ALL` for this column.
 With full referential integrity each link can be stored (linked) only once, ensuring uniqueness among links across the whole database.
 Once a datalink to a file is stored somewhere, the file is said to be *linked* and cannot be linked again elsewhere until unlinked first.
 
+Temporary tables cannot have datalink columns with INTEGRITY ALL, as their files would stay linked
+when the table is gone at the end of the session:
+
+    mydb=# create temp table tmp (link datalink(2));
+    ERROR:  DATALINK EXCEPTION
+    DETAIL:  Temporary table tmp cannot have a datalink column with INTEGRITY ALL (link)
+    HINT:  use a regular table
+
 For security reasons files are restricted to a set of directories or *prefixes*. 
 These are configured externally to postgres, using the `dlfs add` and `dlfs del` commands.
 When installed, prefix `/var/www/datalink/` is created.

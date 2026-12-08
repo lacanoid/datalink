@@ -15,7 +15,7 @@ ERROR:  DATALINK EXCEPTION - referenced file does not exist
 URL:  file:/var/www/datalink/installcheck/no_such_file.txt
 DETAIL:  file does not exist or is not accessible
 HINT:  column public.modlco1.link contains datalinks which reference files that do not exist
-CONTEXT:  PL/pgSQL function datalink.modlco(regclass,name,datalink.dl_lco) line 104 at RAISE
+CONTEXT:  PL/pgSQL function datalink.modlco(regclass,name,datalink.dl_lco) line 114 at RAISE
 SQL statement "SELECT datalink.modlco(regclass(old.table_name),old.column_name,my_lco)"
 PL/pgSQL function dl_trigger_columns() line 28 at PERFORM
 select link_control, integrity from datalink.columns where table_name='modlco1';
@@ -57,3 +57,29 @@ select id, dlurlpathonly(link) from modlco1 order by id;
 (3 rows)
 
 drop table modlco1;
+-- temporary tables cannot have INTEGRITY ALL: their files would stay linked
+create temp table modlco_tmp1 (link datalink(2)); -- error
+NOTICE:  DATALINK DDL:TRIGGER on modlco_tmp1
+ERROR:  DATALINK EXCEPTION
+DETAIL:  Temporary table modlco_tmp1 cannot have a datalink column with INTEGRITY ALL (link)
+HINT:  use a regular table
+CONTEXT:  PL/pgSQL function datalink.dl_trigger_event() line 57 at RAISE
+create temp table modlco_tmp2 (link datalink);
+update datalink.columns set integrity='ALL'
+ where table_name='modlco_tmp2' and column_name='link'; -- error
+ERROR:  DATALINK EXCEPTION
+DETAIL:  Temporary table modlco_tmp2 cannot have a datalink column with INTEGRITY ALL
+HINT:  use a regular table
+CONTEXT:  PL/pgSQL function datalink.modlco(regclass,name,datalink.dl_lco) line 44 at RAISE
+SQL statement "SELECT datalink.modlco(regclass(old.table_name),old.column_name,my_lco)"
+PL/pgSQL function dl_trigger_columns() line 28 at PERFORM
+alter table modlco_tmp2 add column link2 datalink(2); -- error
+NOTICE:  DATALINK DDL:TRIGGER on modlco_tmp2
+ERROR:  DATALINK EXCEPTION
+DETAIL:  Temporary table modlco_tmp2 cannot have a datalink column with INTEGRITY ALL (link2)
+HINT:  use a regular table
+CONTEXT:  PL/pgSQL function datalink.dl_trigger_event() line 57 at RAISE
+update datalink.columns set integrity='SELECTIVE'
+ where table_name='modlco_tmp2' and column_name='link'; -- ok
+NOTICE:  DATALINK DDL:TRIGGER on modlco_tmp2
+drop table modlco_tmp2;

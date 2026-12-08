@@ -32,3 +32,13 @@ insert into modlco1 values
 select id, dlurlpathonly(link) from modlco1 order by id;
 
 drop table modlco1;
+
+-- temporary tables cannot have INTEGRITY ALL: their files would stay linked
+create temp table modlco_tmp1 (link datalink(2)); -- error
+create temp table modlco_tmp2 (link datalink);
+update datalink.columns set integrity='ALL'
+ where table_name='modlco_tmp2' and column_name='link'; -- error
+alter table modlco_tmp2 add column link2 datalink(2); -- error
+update datalink.columns set integrity='SELECTIVE'
+ where table_name='modlco_tmp2' and column_name='link'; -- ok
+drop table modlco_tmp2;
