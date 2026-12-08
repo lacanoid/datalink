@@ -68,6 +68,7 @@ Version 0.26
 - `pg_dlfuse` is no longer installed setuid postgres: it is started by root and switches to postgres itself
 - `datalink.directory` shows each prefix also when directories below it have entries. Before, such a prefix was missing, so privileges could not be granted on it and files directly in it had no directory
 - temporary tables cannot have datalink columns with INTEGRITY ALL: their files stayed linked (and immutable) after the table was gone
+- `dlreconcile` checks that linked files are in step with the database, for after a restore of the database (reports only)
 - view `datalink.updates_in_progress` lists write tokens which are not finished (a role sees its own, superusers all), and function `datalink.cancel_update(path [, token])` cancels them, so that the datalinker deletes their new copies
 
 Version 0.25

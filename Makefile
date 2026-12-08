@@ -16,7 +16,7 @@ BINDIR = $(shell $(PG_CONFIG) --bindir)
 REGRESS = init type sqlmed selective modlco link nolinker linker uri curl user bfile
 REGRESS_OPTS = --inputdir=test
 
-SCRIPTS = bin/pg_datalinker bin/dlfs
+SCRIPTS = bin/pg_datalinker bin/dlfs bin/dlreconcile
 
 PGXS := $(shell $(PG_CONFIG) --pgxs)
 include $(PGXS)
@@ -31,6 +31,7 @@ installextras:
 	if [ ! -f /usr/sbin/pg_datalinker ] ; then ln -s /usr/share/postgresql-common/pg_wrapper /usr/sbin/pg_datalinker ; fi
 	if [ ! -f /usr/sbin/pg_dlfuse ] ; then ln -s /usr/share/postgresql-common/pg_wrapper /usr/sbin/pg_dlfuse ; fi
 	if [ ! -f /usr/sbin/dlfs ] ; then ln -s /usr/share/postgresql-common/pg_wrapper /usr/sbin/dlfs ; fi
+	if [ ! -f /usr/sbin/dlreconcile ] ; then ln -s /usr/share/postgresql-common/pg_wrapper /usr/sbin/dlreconcile ; fi
 	if [ ! -f /usr/bin/dlcat ] ; then ln -s /usr/share/postgresql-common/pg_wrapper /usr/bin/dlcat ; fi
 	if [ ! -f /etc/postgresql-common/pg_datalinker.prefix ] ; then /usr/bin/install -m 644 pg_datalinker.prefix /etc/postgresql-common ; fi
 	if [ ! -f /etc/apache2/sites-available/datalink.conf ] ; then /usr/bin/install -m 644 datalink.conf /etc/apache2/sites-available ; fi

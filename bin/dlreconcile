@@ -1,0 +1,239 @@
+#!/usr/bin/perl
+#
+# dlreconcile - check that linked files are in step with the datalink database
+#
+# After the database is restored from a backup, or recovered to an earlier
+# point in time, the files are not restored with it. This compares the
+# linked files recorded in the database (datalink.dl_linked_files) with the
+# files below the prefixes, and reports what does not match, with what to do.
+#
+# It only reads: it does not change files or the database.
+# Run it as root, with the datalinker stopped (dlfs stop).
+#
+
+use strict;
+use warnings;
+use DBI;
+use JSON;
+use Fcntl qw(O_RDONLY O_NOFOLLOW O_NONBLOCK S_ISREG S_ISDIR);
+use File::Find;
+use Getopt::Std;
+use Config;
+
+our $VERSION = '0.26';
+
+my %opt;
+getopts('hvs:p:', \%opt) or usage(2);
+usage(0) if $opt{h};
+
+my $service     = $opt{s} // 'pg_datalink';
+my $prefix_file = $opt{p} // '/etc/postgresql-common/pg_datalinker.prefix';
+my $verbose     = $opt{v};
+
+# FS_IOC_GETFLAGS, as in pg_datalinker
+my $ioc_read = ($Config{archname} =~ /^(powerpc|ppc|mips|sparc|alpha)/) ? (2<<29) : (2<<30);
+my $FS_IOC_GETFLAGS = $ioc_read | ($Config{longsize}<<16) | (0x66<<8) | 1;
+my $FS_IMMUTABLE_FL = 0x10;
+
+my $token_re = qr/[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}/;
+
+my $problems = 0;
+
+main();
+
+sub usage {
+    my ($rc) = @_;
+    print STDERR <<"EOF";
+dlreconcile $VERSION - check that linked files are in step with the datalink database
+Usage: dlreconcile [-v] [-s service] [-p prefix_file]
+    -v               also show files which are in order
+    -s service       database service, default pg_datalink
+    -p prefix_file   default /etc/postgresql-common/pg_datalinker.prefix
+
+Reports, one per line:
+    MISSING      linked file does not exist
+    REPLACED     linked file is not the one linked (another version or file)
+    UNPROTECTED  linked file is not immutable (WRITE ACCESS BLOCKED, ADMIN, TOKEN)
+    OWNER        linked file is not owned by postgres (READ ACCESS DB)
+    NOT_LINKED   file is immutable, but not linked in the database
+    UNREFERENCED file is linked, but no datalink in its column refers to it
+    PENDING      link or unlink not yet done by the datalinker
+    ERROR        link or unlink failed in the datalinker
+Exit status is 0 if all is in order, 1 if problems were found.
+EOF
+    exit $rc;
+}
+
+sub main {
+    if ($> != 0) { warn "dlreconcile: must be run as root\n"; exit 2; }
+
+    my $db = DBI->connect("dbi:Pg:service=$service", '', '',
+                          { RaiseError => 1, PrintError => 0, AutoCommit => 1 })
+        or exit 2;
+    $db->do("set application_name = 'dlreconcile'");
+    $db->do("set default_transaction_read_only = on");
+
+    if ($db->selectrow_array("select datalink.has_datalinker()")) {
+        print "WARNING: the datalinker is running; stop it (dlfs stop) for a reliable result\n";
+    }
+
+    my @prefixes = load_prefixes();
+    my $rows = $db->selectall_arrayref(q{
+        select lf.path, lf.state::text, lf.token::text, lf.address, lf.info, lf.err,
+               o.integrity, o.read_access, o.write_access, o.recovery, o.on_unlink,
+               lf.attrelid::text as tbl, a.attname as col
+          from datalink.dl_linked_files lf
+          join datalink.link_control_options o using (lco)
+          left join pg_catalog.pg_attribute a
+                 on a.attrelid = lf.attrelid and a.attnum = lf.attnum and not a.attisdropped
+         order by lf.path
+    }, { Slice => {} });
+
+    # tokens referred to by the datalink columns, per column
+    my %refs;
+    for my $r (@$rows) {
+        next unless defined $r->{col};
+        my $key = "$r->{tbl}.$r->{col}";
+        next if $refs{$key};
+        my $q = sprintf('select %s::jsonb->>\'b\' from %s where %s is not null',
+                        $db->quote_identifier($r->{col}), $r->{tbl}, $db->quote_identifier($r->{col}));
+        $refs{$key} = { map { $_ => 1 } grep { defined } @{ $db->selectcol_arrayref($q) } };
+    }
+
+    my %known;
+    for my $r (@$rows) {
+        $known{$r->{path}} = 1;
+        if ($r->{state} eq 'LINKED') {
+            my @release = ('release it: as superuser, select datalink.dl_file_unlink(path)');
+            push @release, 'ON UNLINK DELETE: unlinking deletes the file'
+                if $r->{on_unlink} eq 'DELETE';
+            if (!defined $r->{col}) {
+                report('UNREFERENCED', $r->{path}, "column of $r->{tbl} no longer exists", @release);
+                next;
+            }
+            if (!$refs{"$r->{tbl}.$r->{col}"}{$r->{token}}) {
+                report('UNREFERENCED', $r->{path}, "no datalink in $r->{tbl}.$r->{col} refers to it",
+                       @release);
+                next;
+            }
+        }
+        check_linked($r);
+    }
+    for my $prefix (@prefixes) {
+        scan_prefix($prefix, \%known);
+    }
+
+    $db->disconnect;
+    print $problems ? "$problems problem(s) found\n" : "All linked files are in order\n";
+    exit($problems ? 1 : 0);
+}
+
+sub report {
+    my ($what, $path, $detail, @hints) = @_;
+    $problems++ unless $what eq 'OK';
+    printf "%-12s %s%s\n", $what, $path, (defined $detail ? "  ($detail)" : '');
+    print "             - $_\n" for @hints;
+}
+
+# read the prefix file, as the datalinker does (only absolute paths ending with /)
+sub load_prefixes {
+    open(my $fh, '<', $prefix_file) or die "dlreconcile: cannot read $prefix_file: $!\n";
+    my @p;
+    while (my $l = <$fh>) {
+        chomp $l;
+        next if $l eq '' || $l =~ /^#/;
+        next unless $l =~ m|^/.+/$| && $l !~ m{(^|/)\.\.?(/|$)|//};
+        push @p, $l;
+    }
+    return @p;
+}
+
+# lstat, and the file flags from an open handle (never following symlinks)
+sub file_info {
+    my ($path) = @_;
+    my @s = lstat($path);
+    return undef unless @s;
+    my %i = (dev => $s[0], ino => $s[1], mode => $s[2], uid => $s[4], gid => $s[5]);
+    $i{reg} = S_ISREG($s[2]); $i{dir} = S_ISDIR($s[2]);
+    if ($i{reg} || $i{dir}) {
+        if (sysopen(my $fh, $path, O_RDONLY|O_NOFOLLOW|O_NONBLOCK)) {
+            my $buf = pack('L!', 0);
+            if (ioctl($fh, $FS_IOC_GETFLAGS, $buf)) {
+                $i{immutable} = (unpack('I', $buf) & $FS_IMMUTABLE_FL) ? 1 : 0;
+            }
+            close($fh);
+        }
+    }
+    return \%i;
+}
+
+sub check_linked {
+    my ($r) = @_;
+    my $path = $r->{path};
+    my $copy = "$path#$r->{token}";
+
+    if ($r->{state} eq 'ERROR') {
+        my $err = $r->{err} ? decode_json($r->{err}) : {};
+        return report('ERROR', $path, $err->{msg} // $err->{error} // undef,
+                      'see the datalinker log, or select err from datalink.dl_linked_files');
+    }
+    if ($r->{state} ne 'LINKED') {
+        return report('PENDING', $path, $r->{state},
+                      'start the datalinker (dlfs start), or check its log');
+    }
+    return if $r->{integrity} ne 'ALL';
+
+    my $f = file_info($path);
+    my $has_copy = defined(file_info($copy));
+    my @restore = $has_copy
+        ? ("the linked version is in $copy: link it again with its token, see docs/recovery.md")
+        : ();
+
+    unless ($f) {
+        return report('MISSING', $path, "linked from $r->{tbl}",
+                      @restore ? @restore : 'restore the file from a backup, or set the datalink to null');
+    }
+    unless ($f->{reg} || $f->{dir}) {
+        return report('REPLACED', $path, 'not a regular file or directory');
+    }
+
+    # address of the file when it was linked: {dev,inode}
+    my $addr = $r->{address};
+    $addr = [ $addr =~ /(\d+)/g ] if defined $addr && !ref $addr;
+    if ($addr && @$addr == 2 && ($addr->[0] != $f->{dev} || $addr->[1] != $f->{ino})) {
+        return report('REPLACED', $path, "another file than the one linked from $r->{tbl}",
+                      @restore ? @restore : 'link the current file again (set the datalink to null, commit, set it again)');
+    }
+
+    my $ok = 1;
+    if ($r->{write_access} ne 'FS' && defined $f->{immutable} && !$f->{immutable}) {
+        report('UNPROTECTED', $path, "WRITE ACCESS $r->{write_access}, but not immutable",
+               'link it again: set the datalink to null, commit, and set it again');
+        $ok = 0;
+    }
+    if ($r->{read_access} eq 'DB' && (getpwuid($f->{uid}) // '') ne 'postgres') {
+        report('OWNER', $path, 'READ ACCESS DB, but not owned by postgres',
+               'link it again: set the datalink to null, commit, and set it again');
+        $ok = 0;
+    }
+    report('OK', $path) if $ok && $verbose;
+}
+
+# immutable files below a prefix which are not linked
+sub scan_prefix {
+    my ($prefix, $known) = @_;
+    return unless -d $prefix;
+    find({ no_chdir => 1, wanted => sub {
+        my $path = $File::Find::name;
+        return if $path eq $prefix || $path."/" eq $prefix;
+        my $name = $_; $name =~ s|.*/||;
+        # backups and recovery copies (file#token) are not linked themselves
+        return if $name =~ /#$token_re$/;
+        return if $known->{$path} || $known->{"$path/"};
+        my $f = file_info($path) or return;
+        if ($f->{immutable}) {
+            report('NOT_LINKED', $path, 'immutable, but not linked',
+                   'link it again, or release it: chattr -i, and chown/chmod to its owner');
+        }
+    }}, $prefix);
+}

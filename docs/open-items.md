@@ -67,16 +67,13 @@ Compared with other implementations
 From [darold/datalink](https://github.com/darold/datalink) (README and its
 PgConf Asia 2019 talk) and other implementations:
 
-- **Reconcile.** darold plans a "Datalink reconciler": after the database
-  (or the file system) is restored to an earlier point in time, datalinks
-  refer to older tokens, while `dl_linked_files` and the files (owner, mode,
-  immutable flag, which version is in place) may not match (see
-  `docs/recovery.md`). Possible rules, per linked file: RECOVERY NO: file
-  missing, or (WRITE BLOCKED) size or mtime changed since linking: set the
-  datalink to NULL. RECOVERY YES: if missing or changed, restore the linked
-  version from the backup, keeping a changed file under another name.
-  Report everything. A `datalink.reconcile()` (or `dlfs reconcile`) could do
-  this: we keep all versions as `path#token`, and store size and mtime.
+- **Reconcile.** `bin/dlreconcile` checks and reports (see
+  `docs/recovery.md`); it changes nothing yet. Next: a fix mode. Possible
+  rules, per linked file: RECOVERY NO: file missing, or (WRITE BLOCKED) size
+  or mtime changed since linking: set the datalink to NULL. RECOVERY YES: if
+  missing or changed, restore the linked version from `path#token`, keeping a
+  changed file under another name. Unreferenced links: unlink (but not
+  delete, whatever ON UNLINK says). Not linked immutable files: release them.
 - **Retention of versions.** Backups and recovery copies are never deleted.
   darold has `dl_keep_max_copies`. Backups could also be kept as long as a
   retained database backup may need them (retention tied to the database's
@@ -133,6 +130,54 @@ Datalinker:
 - Signal handler for a graceful exit.
 - The log (`/var/log/postgresql/pg_datalinker.log`) is readable by all.
   Tokens are masked in it, but paths are not.
+
+Backup and restore
+------------------
+
+What happens now (tested):
+
+- **`pg_dump` / `pg_restore` lose the linked data.** `dl_linked_files` is in
+  the dump (extension configuration table) and is restored first. Then each
+  row of a table with link control is linked again by the triggers, which
+  fails with "external file already linked" (the restored `dl_linked_files`
+  says so), and the whole table is left empty. `pg_restore` only reports
+  "errors ignored on restore". Also, linking requires a datalinker connected
+  to the new database, which it cannot be before the extension is restored.
+  `dl_file_link()` has a half done exception for this (a warning "possibly
+  already linked"), but raises the error anyway.
+- **Directory privileges are not in the dump** (`dl_directory` is not a
+  configuration table; its `pg_extension_config_dump` is commented out).
+  `dlfs save` writes them to a file which `create extension` loads.
+- **`dropdb` does not unlink.** There are no event triggers for dropping a
+  database, so its files stay linked (immutable, owned by postgres).
+- **Physical backups and point in time recovery** (`pg_basebackup`, WAL
+  archive) restore `dl_linked_files` consistent with the tables, but not the
+  files. Versions are kept as `path#token` (never deleted), so the version a
+  restored datalink refers to is normally still there. `dlreconcile` reports
+  the differences.
+- **Standby and failover.** The files are on the database server's host. A
+  standby on another host needs the files on shared or replicated storage,
+  and a datalinker there after promotion (then `dlreconcile`).
+
+Proposals:
+
+- **Restore mode** for `pg_restore`: a setting, honoured for superusers only
+  (`PGOPTIONS='-c datalink.restore=on' pg_restore ...`), in which a datalink
+  matching a restored `dl_linked_files` row (same path, token, link control
+  options and column) is accepted as it is, without the datalinker. Not in
+  general: tokens are readable by anyone who can select the column, and a copy
+  of a datalink value in a second row must not be accepted. Keep
+  `dl_linked_files` in the dump: it holds the original owners of the files.
+  Afterwards, `dlreconcile` finds links no row refers to (UNREFERENCED).
+- **Dump the directory privileges** (`dl_directory`), if its restore order
+  allows (its `dirlink` column is a datalink).
+- **Retention tied to backups**: delete versions (`path#token`) not linked
+  and older than the oldest database backup that may still be restored.
+- **File backups**: `pg_basebackup` does not copy linked files. Versions are
+  immutable files named by token, so copying the prefixes incrementally is
+  cheap (`rsync -aH`, hard links matter with RECOVERY YES); flags are not
+  copied, `dlreconcile` reports them. A `dlbasebackup` could do this, and
+  record the backup time for the retention above.
 
 Without the file system (`/dlfs`)
 ---------------------------------
