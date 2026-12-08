@@ -35,6 +35,8 @@ PostgreSQL datalink file manager control program. Run it as `root`.
         start                - starts the file manager
         stop                 - stop the file manager
         restart              - restart file manager
+        enable               - start the file manager at boot (systemctl enable)
+        disable              - do not start the file manager at boot (systemctl disable)
         status               - show file manager status
         ps                   - show the file manager processes running on the system
         log                  - monitor file manager log
@@ -46,9 +48,11 @@ PostgreSQL datalink file manager control program. Run it as `root`.
     # dlfs bind mydb 5432
     # dlfs add /var/www/datalink/
     # dlfs start
+    # dlfs enable
     # dlfs status
 
-`reconcile` runs `pg_dlreconcile`, see [Recovery](recovery.md).
+`start`, `stop`, `enable` and `disable` act on both services, `pg_datalinker` and `pg_dlfuse`
+(with `systemctl` where there is systemd). `reconcile` runs `pg_dlreconcile`, see [Recovery](recovery.md).
 `dirs`, `files` and `usage` show the views `datalink.directory`, `datalink.linked_files`
 and `datalink.usage`. `log` follows the datalinker's log, `/var/log/postgresql/pg_datalinker.log`.
 

@@ -66,6 +66,8 @@ if($operation eq 'unbind') { config_unbind(); exit; }
 if($operation eq 'start') { daemon_start(); exit; }
 if($operation eq 'restart') { daemon_stop(); daemon_start(); exit; }
 if($operation eq 'stop') { daemon_stop(); exit; }
+if($operation eq 'enable') { daemon_enable(1); exit; }
+if($operation eq 'disable') { daemon_enable(0); exit; }
 if($operation eq 'status') { daemons_status(); exit; }
 if($operation eq 'log') { daemon_log(); exit; }
 if($operation eq 'ps') { daemon_see(); exit; }
@@ -93,6 +95,8 @@ Commands:
     start                - starts the file manager
     stop                 - stop the file manager
     restart              - restart file manager
+    enable               - start the file manager at boot (systemctl enable)
+    disable              - do not start the file manager at boot (systemctl disable)
     status               - show file manager status
     ps                   - show the file manager processes running on the system
     log                  - monitor file manager log
@@ -491,6 +495,21 @@ sub daemon_start {
             "--pidfile",$DAEMON2_PID,"--make-pidfile",
             "--background","--no-close",
             "--exec","$DAEMON2_EXEC","--");
+    }
+}
+
+# enable or disable the services (start at boot), with systemctl
+sub daemon_enable {
+    my ($on) = @_;
+    $opt_e = 0;
+    daemon_setup();
+    $systemctl or log_fatal("systemctl not found: enable and disable need systemd");
+    if($on) {
+        sys("systemctl","enable",$DLFM);
+        sys("systemctl","enable",$DLFF);
+    } else {
+        sys("systemctl","disable",$DLFF);
+        sys("systemctl","disable",$DLFM);
     }
 }
 
