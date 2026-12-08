@@ -14,7 +14,7 @@ It consists of two parts:
 dlfs
 -----
 
-PostgreSQL datalink file manager control program
+PostgreSQL datalink file manager control program. Run it as `root`.
 
     # dlfs 
 
@@ -23,11 +23,13 @@ PostgreSQL datalink file manager control program
         unbind               - unbind file manager from a database
 
         list                 - list all registered file systems (directories)
-        add <directory>      - register a file system (directory)
-        del <directory>      - unregister a file system (directory)
+        add <path>           - register a file system (directory)
+        del <path>           - unregister a file system (directory)
 
-        dirs                 - show directories
+        dirs                 - show managed directories
+        files                - show linked files
         usage                - show directory usage
+        save                 - save directory settings from database to /etc
 
         start                - starts the file manager
         stop                 - stop the file manager
@@ -35,6 +37,18 @@ PostgreSQL datalink file manager control program
         status               - show file manager status
         ps                   - show the file manager processes running on the system
         log                  - monitor file manager log
+
+`bind` writes the service `pg_datalink` to `/etc/postgresql-common/pg_service.conf`, and
+`add` and `del` change the prefix file `/etc/postgresql-common/pg_datalinker.prefix`
+(see [Configuration](configuration.md)). A typical setup:
+
+    # dlfs bind mydb 5432
+    # dlfs add /var/www/datalink/
+    # dlfs start
+    # dlfs status
+
+`dirs`, `files` and `usage` show the views `datalink.directory`, `datalink.linked_files`
+and `datalink.usage`. `log` follows the datalinker's log, `/var/log/postgresql/pg_datalinker.log`.
 
 Show version and system configuration
     

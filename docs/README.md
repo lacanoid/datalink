@@ -1,6 +1,8 @@
 Datalink manual
 ===============
 
+New here? Start with [Getting started](primer.md).
+
 Use Cases
 ---------
 
@@ -96,6 +98,7 @@ The extension can be used without a daemon, but this disables some of the functi
 
 Reference
 ---------
+- [Getting started](primer.md)
 - [Configuration](configuration.md)
 - [Security](security.md)
 - [Caveats](caveats.md)

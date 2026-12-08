@@ -12,7 +12,7 @@ Wanted
 - ✔︎ datalink.write_text() function to create new files
 - ✔︎ some sort of permissions as to what and who gets to do where. probably postgres acls.
   - ✔︎ SELECT - read file contents
-  - REFERENCES - link to files from database (for WRITE ACCESS BLOCKED)
+  - ✔︎ REFERENCES - link to files from database (for WRITE ACCESS BLOCKED)
   - ✔︎ DELETE - delete files (for ON UNLINK DELETE)
   - ✔︎ CREATE - create new files
 - ✔︎ some sort of file to url mapping. dlurl* functions could use these.
@@ -85,7 +85,7 @@ Bugs and Issues
 ===============
 - `create table as` / `select into` bug (data is loaded before triggers are run), forbid for lco > 0
 - ✔︎ domain on domain on datalink doesn't work
-- datalinker service spoofing (~www-data/.pg_service.conf vs dlcat)
+- ✔︎ datalinker service spoofing (~www-data/.pg_service.conf vs dlcat)
 - / is incorrectly escaped in subdirectories 
 - update link=dlnewcopy(link) for on unlink delete looses file
 - datalinker: permissions are wrong on restored files
@@ -116,7 +116,7 @@ Todo
 - ✔︎ throw warnings/errors if datalinker is not running when it should
 - ✔︎ additional permission checks for delete
 - ✔︎ permissions on datalink.columns for non superusers
-- additional permission checks for references
+- ✔︎ additional permission checks for references
 - ✔︎ consider WRITE ACCESS ADMIN/TOKEN and with respect to RECOVERY YES and file replace.
 - skip curl for integrity='ALL' and check for files only with file_stat (file exists but is not readable by postgres)
 - check that src and dest in curl_save are not one and the same

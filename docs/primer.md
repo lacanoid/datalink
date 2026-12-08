@@ -1,4 +1,86 @@
-Here are some examples on how to use datalink
+[Datalink manual](README.md)
+
+Getting started
+===============
+
+A short tour: link a file, read it, write a new version, and unlink it.
+
+Setup
+-----
+
+After `make install` (see the top [README](../README.md)), as `root`, bind the datalinker to your
+database, register a directory for linked files and start the datalinker:
+
+    # dlfs bind mydb 5432
+    # dlfs add /var/www/datalink/
+    # dlfs start
+
+In the database:
+
+    mydb=# create extension datalink;
+
+A tour
+------
+
+A table with a datalink column. Link control options say what the database does with the
+files; here it takes them over completely (see [Access control](access.md)):
+
+    mydb=# create table docs (id serial primary key, title text, file datalink);
+    mydb=# update datalink.columns
+              set integrity='ALL', read_access='DB', write_access='ADMIN',
+                  recovery='YES', on_unlink='RESTORE'
+            where table_name='docs' and column_name='file';
+
+Link an existing file. `datalink.commit()` waits for the datalinker to apply the changes:
+
+    mydb=# insert into docs (title, file) values ('Greeting', dlvalue('/var/www/datalink/greeting.txt'));
+    NOTICE:  DATALINK LINK:/var/www/datalink/greeting.txt
+    mydb=# call datalink.commit();
+
+The file is now owned by the database, read only and immutable, so others can no longer
+read, change, rename or delete it:
+
+    % ls -l /var/www/datalink/greeting.txt
+    -r--r----- 1 postgres www-data 12 Dec  8 00:08 /var/www/datalink/greeting.txt
+    % cat /var/www/datalink/greeting.txt
+    cat: /var/www/datalink/greeting.txt: Permission denied
+
+Who can select the datalink gets a path with a read token, which works with `dlcat`
+(and through `/dlfs` and the web server, see [Datalink File Filter](dlff.md)):
+
+    mydb=# select dlurlpath(file) from docs;
+                                    dlurlpath
+    --------------------------------------------------------------------------
+     /dlfs/var/www/datalink/8d3ca282-ae0a-4e33-aac1-24f897f5dfe4~greeting.txt
+    % dlcat /dlfs/var/www/datalink/8d3ca282-ae0a-4e33-aac1-24f897f5dfe4~greeting.txt
+    Hello world
+
+Read and write the file from SQL. A new version replaces the old one when the
+transaction commits; the old one is kept (RECOVERY YES):
+
+    mydb=# update docs set file = datalink.write_text(file, 'Hello again') where id = 1;
+    mydb=# call datalink.commit();
+    mydb=# select datalink.read_text(file) from docs;
+      read_text
+    -------------
+     Hello again
+    mydb=# select rev, ctime from datalink.revisions('/var/www/datalink/greeting.txt');
+     rev |         ctime
+    -----+------------------------
+      -1 | 2026-12-08 00:08:36+00
+      -2 | 2026-12-08 00:08:31+00
+
+Unlink the file by deleting the row. With ON UNLINK RESTORE the file gets its original
+owner and permissions back, with the new contents:
+
+    mydb=# delete from docs;
+    mydb=# call datalink.commit();
+    % ls -l /var/www/datalink/greeting.txt
+    -rw-r--r-- 2 root root 11 Dec  8 00:08 /var/www/datalink/greeting.txt
+
+Datalink values
+===============
+
 
 Creating datalink values
 ------------------------
@@ -55,13 +137,13 @@ Full form of function `dlvalue()` has a few more optional arguments:
 
 `address`   - data address in text format, typically URL or a file path
 
-`link_type` - either 'URL' or 'FS' (or 'FILE'). If ommitted or NULL, it is automatically determined from `address`
+`link_type` - either 'URL' or 'FS' (or 'FILE'). If omitted or NULL, it is automatically determined from `address`
 
 `comment`   - optional datalink text comment
 
 Note that it is possible to create comment-only datalinks:
 
-    mudb=# select dlvalue(null,null,'Hello');
+    mydb=# select dlvalue(null,null,'Hello');
           dlvalue      
     -------------------
      {"c": "Hello"}
@@ -78,13 +160,11 @@ You can also use form `dlvalue(relative_address,dlvalue(base_address))` to conve
 
 
 More
-----
+====
 - [Functions](functions.md)
 - [Referential integrity](integrity.md)
 - [Access control](access.md)
 - [Point in time recovery](recovery.md)
 - [Configuration](configuration.md)
 
-
-
-
+[Datalink manual](README.md)

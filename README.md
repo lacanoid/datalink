@@ -9,6 +9,7 @@ Only references to external files are stored in the database, not the content of
 Files are addressed with Uniform Resource Locators (URLs).
 
 For detailed documentation see [Datalink manual](https://github.com/lacanoid/datalink/blob/master/docs/README.md).
+For a short tour, see [Getting started](docs/primer.md).
 
 The standard states: "The purpose of datalinks is to provide a mechanism to synchronize the integrity control, recovery, and access control of the files and the SQL-data associated with them. "
 
@@ -85,6 +86,11 @@ or selecting a specific PostgreSQL installation:
 
     make PG_CONFIG=/some/where/bin/pg_config
     make PG_CONFIG=/some/where/bin/pg_config install
+
+Besides the extension, `make install` installs the programs `pg_datalinker`, `dlfs`,
+`pg_dlfuse` and `dlcat`, systemd services `pg_datalinker` and `pg_dlfuse`, the prefix file
+`/etc/postgresql-common/pg_datalinker.prefix` and an Apache configuration `datalink.conf`
+(the last two only if not there yet). See [Getting started](docs/primer.md) for setting them up.
 
 And finally inside the database:
 
