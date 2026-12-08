@@ -67,16 +67,13 @@ Compared with other implementations
 From [darold/datalink](https://github.com/darold/datalink) (README and its
 PgConf Asia 2019 talk) and other implementations:
 
-- **Reconcile.** darold plans a "Datalink reconciler": after the database
-  (or the file system) is restored to an earlier point in time, datalinks
-  refer to older tokens, while `dl_linked_files` and the files (owner, mode,
-  immutable flag, which version is in place) may not match (see
-  `docs/recovery.md`). Possible rules, per linked file: RECOVERY NO: file
-  missing, or (WRITE BLOCKED) size or mtime changed since linking: set the
-  datalink to NULL. RECOVERY YES: if missing or changed, restore the linked
-  version from the backup, keeping a changed file under another name.
-  Report everything. A `datalink.reconcile()` (or `dlfs reconcile`) could do
-  this: we keep all versions as `path#token`, and store size and mtime.
+- **Reconcile.** `bin/pg_dlreconcile` checks and reports (see
+  `docs/recovery.md`); it changes nothing yet. Next: a fix mode. Possible
+  rules, per linked file: RECOVERY NO: file missing, or (WRITE BLOCKED) size
+  or mtime changed since linking: set the datalink to NULL. RECOVERY YES: if
+  missing or changed, restore the linked version from `path#token`, keeping a
+  changed file under another name. Unreferenced links: unlink (but not
+  delete, whatever ON UNLINK says). Not linked immutable files: release them.
 - **Retention of versions.** Backups and recovery copies are never deleted.
   darold has `dl_keep_max_copies`. Backups could also be kept as long as a
   retained database backup may need them (retention tied to the database's
@@ -133,6 +130,46 @@ Datalinker:
 - Signal handler for a graceful exit.
 - The log (`/var/log/postgresql/pg_datalinker.log`) is readable by all.
   Tokens are masked in it, but paths are not.
+
+Backup and restore
+------------------
+
+Done: `pg_dlbackup` (database and linked files from one snapshot), the
+restore mode (`datalink.restore = on`, superusers only, for `pg_restore`),
+`pg_dlreconcile` (reports only). Open:
+
+- **`set_online()`** (offline files for dump and restore) is replaced by the
+  restore mode, and has a hole: while files are offline, a datalink to an
+  offline path is accepted from any table and column (`dl_datalink_ref()`),
+  taking over the file and its token. Remove it?
+- **Plain `pg_restore` without the restore mode** still leaves tables with
+  linked files empty ("external file already linked"), and `pg_restore`
+  only reports "errors ignored on restore".
+- **Directory privileges are not in the dump** (`dl_directory`). `create
+  extension` loads them from `/etc/postgresql-common/dl_directory` (written
+  by `dlfs save`); `pg_dlbackup` keeps a copy in the backup, but does not
+  restore it. Dump them as a configuration table, or an option to load them
+  into the restored database?
+- **`pg_dlbackup restore` and symbolic links**: it checks that the
+  directories with linked files are not reached through a symbolic link, but
+  a user who can write in such a directory could replace a subdirectory with
+  one between the check and `rsync`. Restore with the datalinker's own path
+  handling (resolve once, then use the open directory) instead?
+- **Linked directories**: `pg_dlbackup restore` records the new address
+  ({dev,inode}) of restored files only, not of directories.
+- **`dropdb` does not unlink.** There are no event triggers for dropping a
+  database, so its files stay linked (immutable, owned by postgres).
+- **Physical backups and point in time recovery** (`pg_basebackup`, WAL
+  archive) do not include the files. Versions are kept as `path#token` (never
+  deleted), so the version a restored datalink refers to is normally still
+  there; `pg_dlreconcile` reports the differences. A fix mode for it, or a
+  `pg_dlbackup` mode for files only (incremental, with `-l`), to go with
+  `pg_basebackup`.
+- **Retention tied to backups**: delete versions (`path#token`) not linked
+  and older than the oldest backup that may still be restored.
+- **Standby and failover.** The files are on the database server's host. A
+  standby on another host needs the files on shared or replicated storage,
+  and a datalinker there after promotion (then `pg_dlreconcile`).
 
 Without the file system (`/dlfs`)
 ---------------------------------

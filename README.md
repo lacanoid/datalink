@@ -68,7 +68,7 @@ You will need to have
 Perl package installed, as it is used by the extension.
 On Debian, you will need to install `libwww-curl-perl` and also `libdbd-pg-perl` and `libconfig-tiny-perl` packages.
 
-    apt install libwww-curl-perl libdbd-pg-perl libconfig-tiny-perl libpq-dev libfuse3-dev liburiparser-dev
+    apt install libwww-curl-perl libdbd-pg-perl libconfig-tiny-perl libpq-dev libfuse3-dev liburiparser-dev rsync
 
 Also required is [pguri](https://github.com/lacanoid/pguri) extension, which must
 be installed separately. It is configured as a github submodule, so you can get it by:
@@ -88,7 +88,7 @@ or selecting a specific PostgreSQL installation:
     make PG_CONFIG=/some/where/bin/pg_config install
 
 Besides the extension, `make install` installs the programs `pg_datalinker`, `dlfs`,
-`pg_dlfuse` and `dlcat`, systemd services `pg_datalinker` and `pg_dlfuse`, the prefix file
+`pg_dlfuse`, `dlcat`, `pg_dlreconcile` and `pg_dlbackup`, systemd services `pg_datalinker` and `pg_dlfuse`, the prefix file
 `/etc/postgresql-common/pg_datalinker.prefix` and an Apache configuration `datalink.conf`
 (the last two only if not there yet). See [Getting started](docs/primer.md) for setting them up.
 

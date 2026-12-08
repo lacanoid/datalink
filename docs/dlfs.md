@@ -30,6 +30,7 @@ PostgreSQL datalink file manager control program. Run it as `root`.
         files                - show linked files
         usage                - show directory usage
         save                 - save directory settings from database to /etc
+        reconcile [-v]       - check that linked files are in step with the database
 
         start                - starts the file manager
         stop                 - stop the file manager
@@ -47,6 +48,7 @@ PostgreSQL datalink file manager control program. Run it as `root`.
     # dlfs start
     # dlfs status
 
+`reconcile` runs `pg_dlreconcile`, see [Recovery](recovery.md).
 `dirs`, `files` and `usage` show the views `datalink.directory`, `datalink.linked_files`
 and `datalink.usage`. `log` follows the datalinker's log, `/var/log/postgresql/pg_datalinker.log`.
 

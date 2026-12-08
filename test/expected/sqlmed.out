@@ -131,7 +131,7 @@ ERROR:  DATALINK EXCEPTION - referenced file does not exist
 URL:  file:/var/www/datalink/non_existant_file
 DETAIL:  file does not exist or is not accessible
 HINT:  make sure URL is correct and referenced file actually exists
-CONTEXT:  PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 34 at RAISE
+CONTEXT:  PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 49 at RAISE
 PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
 -- 
 -- case 1.b.1 invalid datalink construction
@@ -150,9 +150,9 @@ NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test1.txt
 insert into med (link) values (dlvalue('file:///var/www/datalink/installcheck/test1.txt')); -- err
 ERROR:  DATALINK EXCEPTION - external file already linked
 DETAIL:  from public.med.link as '/var/www/datalink/installcheck/test1.txt'
-CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 119 at RAISE
+CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 112 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
-PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 72 at PERFORM
+PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 87 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
 -- 15.3 Effect of replacing rows in base tables
 update med set link = dlvalue('file:///var/www/datalink/installcheck/utf8.txt'); -- ok
@@ -166,7 +166,7 @@ ERROR:  DATALINK EXCEPTION - referenced file does not exist
 URL:  file:/var/www/datalink/non_existant_file
 DETAIL:  file does not exist or is not accessible
 HINT:  make sure URL is correct and referenced file actually exists
-CONTEXT:  PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 34 at RAISE
+CONTEXT:  PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 49 at RAISE
 PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
 --
 -- case 1.b.ii.1 external file already linked
@@ -178,9 +178,9 @@ NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test4.txt
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
 ERROR:  DATALINK EXCEPTION - external file already linked
 DETAIL:  from public.med.link as '/var/www/datalink/installcheck/test4.txt'
-CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 119 at RAISE
+CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 112 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
-PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 72 at PERFORM
+PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 87 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
 delete from med;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
@@ -194,7 +194,7 @@ DETAIL:  Datalinker process should be running to finalize your commits.
 HINT:  Make sure that pg_datalinker is running. Perhaps "dlfs start"?
 CONTEXT:  PL/pgSQL function datalink.require_datalinker(integer,text) line 10 at RAISE
 SQL statement "SELECT datalink.require_datalinker()"
-PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 25 at PERFORM
+PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 40 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
 set datalink.relax = 'm';
 insert into med (link) values (dlvalue('file:///var/www/datalink/installcheck/test1.txt')); -- ok
@@ -255,7 +255,7 @@ DETAIL:  Datalinker process should be running to finalize your commits.
 HINT:  Make sure that pg_datalinker is running. Perhaps "dlfs start"?
 CONTEXT:  PL/pgSQL function datalink.require_datalinker(integer,text) line 10 at RAISE
 SQL statement "SELECT datalink.require_datalinker()"
-PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 25 at PERFORM
+PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 40 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
 set datalink.relax = 'm';
 insert into l values (dlvalue('/var/www/datalink/installcheck/utf8.txt'));

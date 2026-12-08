@@ -71,6 +71,7 @@ select p.pronamespace::regnamespace,p.oid::regprocedure,l.lanname,obj_descriptio
  datalink     | dl_lco(datalink)                                                                             | sql      | Find dl_lco for a linked datalink
  datalink     | dl_lco(dl_link_control,dl_integrity,dl_read_access,dl_write_access,dl_recovery,dl_on_unlink) | sql      | Calculate dl_lco from enumerated options
  datalink     | dl_lco(regclass,name)                                                                        | sql      | Find dl_lco for a table column
+ datalink     | dl_restoring()                                                                               | sql      | Is this session restoring a dump (datalink.restore = on, superuser)?
  datalink     | dl_vacuum()                                                                                  | plpgsql  | Handle expired items
  datalink     | fileexists(datalink)                                                                         | sql      | BFILE - Returns whether datalink file exists
  datalink     | fileexists(file_path)                                                                        | sql      | BFILE - Returns whether file exists
@@ -143,6 +144,6 @@ select p.pronamespace::regnamespace,p.oid::regprocedure,l.lanname,obj_descriptio
  datalink     | require_datalinker(integer,text)                                                             | plpgsql  | 
  datalink     | revoke(text,file_path,name)                                                                  | plpgsql  | 
  datalink     | uuid_generate_v4()                                                                           | c        | 
-(118 rows)
+(119 rows)
 
 truncate datalink.dl_directory;  -- clean for tests

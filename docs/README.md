@@ -73,6 +73,7 @@ Datalinks as defined by SQL/MED standard should provide:
     - [Read access control through database](access.md)
     - [Write access control through database](access.md)
   - [Point-in-time recovery of file contents](recovery.md)
+  - [Backup and restore](backup.md)
 - [Access to files on different servers](foreign_server.md)
 
 This extension provides a number of additional features:
@@ -100,6 +101,7 @@ Reference
 ---------
 - [Getting started](primer.md)
 - [Configuration](configuration.md)
+- [Backup and restore](backup.md)
 - [Security](security.md)
 - [Caveats](caveats.md)
 - [Errors](errors.md)

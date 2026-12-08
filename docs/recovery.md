@@ -72,39 +72,27 @@ unlinked.
 Restoring the database
 ----------------------
 
-The datalinker keeps the files in step with the database as it goes. When the database is
-restored from a backup, or recovered to an earlier point in time, the files are not restored with it:
-they stay as they were when the database was lost. There is no utility to bring them in step again
-yet, so check them as follows.
+To back up and restore a database with its files, see [Backup and restore](backup.md).
 
-Before restoring the database, stop the datalinker (`dlfs stop`), so that it does not act on the
-restored state before you have checked it. Then, after the restore:
+When the database is restored from a backup, or recovered to an earlier point in time,
+without its files, the files are not restored with it. To bring them in step again:
 
-* Files linked after the restore point are not in `datalink.dl_linked_files`, but are still
-  owned by `postgres` and immutable. Find them with `lsattr -R` (an `i` in the flags) below the prefixes.
-  Link them again, or release them with `chattr -i` and `chown` (their original owners are
-  recorded only in the lost part of the database).
+1. Stop the datalinker before the restore: `dlfs stop`.
+2. Restore the database.
+3. Run `dlfs reconcile` (or `pg_dlreconcile`, as root). It compares the linked files in the
+   database with the files and reports what does not match, with what to do about it:
 
-* Files unlinked after the restore point are in `datalink.dl_linked_files`, but are no longer
-  protected (or, with ON UNLINK DELETE, deleted). Unlink and link them again. With ON UNLINK DELETE,
-  unlinking deletes the file, so first set `on_unlink` of the column to `RESTORE` in `datalink.columns`.
+       # dlfs reconcile
+       REPLACED     /var/www/datalink/test3.txt  (another file than the one linked from my_table)
+                    - the linked version is in /var/www/datalink/test3.txt#ae3cc23d-...: link it again with its token
+       NOT_LINKED   /var/www/datalink/new.txt  (immutable, but not linked)
+                    - link it again, or release it: chattr -i, and chown/chmod to its owner
+       2 problem(s) found
 
-* Files replaced by a new version after the restore point have another version than the one
-  the database refers to. They can be found by their address (device and inode), which is recorded
-  when the file is linked:
-
-      mydb=# select lf.path, lf.state
-               from datalink.dl_linked_files lf
-               left join lateral datalink.stat(lf.path) s on true
-              where s.inode is null
-                 or lf.address <> array[s.dev::text, s.inode::text];
-
-  With RECOVERY YES, the version the database refers to is still there as `path#token`
-  (backups and recovery copies are not deleted), and can be put back by linking the datalink with
-  its token again: set the datalink to null, commit, and set it to `dlvalue('path#token')`, as
-  described above (with ON UNLINK DELETE, change `on_unlink` first, as above).
-
-Then start the datalinker again (`dlfs start`).
+   A file is usually fixed by linking it again: set the datalink to null, commit, and set it again,
+   with its token (`dlvalue('path#token')`) to put back the version the database refers to.
+   With ON UNLINK DELETE, set `on_unlink` to `RESTORE` first, or unlinking deletes the file.
+4. Start the datalinker again: `dlfs start`.
 
 On unlink
 ---------
