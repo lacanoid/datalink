@@ -13,7 +13,7 @@ use IPC::Run 'run';
 use Getopt::Std;
 use Cwd qw(realpath);
 use File::Basename qw(dirname);
-use Fcntl qw(O_RDONLY O_WRONLY O_CREAT O_EXCL O_NOFOLLOW O_NONBLOCK S_IFMT S_IFREG S_IFDIR S_IFLNK);
+use Fcntl qw(O_RDONLY O_WRONLY O_APPEND O_CREAT O_EXCL O_NOFOLLOW O_NONBLOCK S_IFMT S_IFREG S_IFDIR S_IFLNK);
 use Config;
 use Time::HiRes qw{usleep};
 our $json = JSON->new->allow_nonref;
@@ -106,8 +106,18 @@ sub main() {
         exit 1;
     }
     if($opt_l) {
-        # redirect output to file
-        open STDOUT, ">>", $opt_l or die "$0: open: $!";
+        # redirect output to file, readable by root only. The log's directory
+        # (/var/log/postgresql) is writable by postgres, so a symbolic link
+        # or a hard link put there must not make root write to another file.
+        sysopen(my $log, $opt_l, O_WRONLY|O_APPEND|O_CREAT|O_NOFOLLOW, 0600)
+            or die "$0: open $opt_l: $!\n";
+        my @st = stat($log);
+        if(($st[2] & S_IFMT) != S_IFREG || $st[3] != 1) {
+            die "$0: $opt_l: not a regular file with one link\n";
+        }
+        chown(0, 0, $log) or die "$0: chown $opt_l: $!\n";
+        chmod(0600, $log) or die "$0: chmod $opt_l: $!\n";
+        open STDOUT, ">>&", $log or die "$0: dup: $!";
 	STDOUT->autoflush(1);
         open STDERR, ">&STDOUT"   or die "$0: dup: $!";
 	STDERR->autoflush(1);

@@ -136,8 +136,6 @@ Datalinker:
 
 - Restore files only with RECOVERY YES.
 - Signal handler for a graceful exit.
-- The log (`/var/log/postgresql/pg_datalinker.log`) is readable by all.
-  Tokens are masked in it, but paths are not.
 
 Backup and restore
 ------------------
