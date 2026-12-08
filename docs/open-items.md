@@ -96,8 +96,9 @@ PgConf Asia 2019 talk) and other implementations:
   `%f` the path of the version relative to its prefix, `%r` the relative
   path without the token, `%P` the prefix, `%d` the directory's name
   (`dirname` in `datalink.directory`, if any), `%t` the token, `%x` the
-  transaction id (`txid`), `%o` the file's owner (`owner` in `info`, as
-  `user:group`), all from `dl_linked_files`, and `%%` a `%`. To decide:
+  transaction id (`txid`), all from `dl_linked_files`, `%o` the owner of
+  the table holding the datalink (from `attrelid`), and `%%` a `%`. To
+  decide:
   where it is configured (the datalinker's configuration, or
   `diroptions` per directory), when it runs (when a version is made or
   linked), what happens when it fails (retry, keep the version, ERROR),
