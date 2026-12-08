@@ -41,11 +41,11 @@ the linked file in one step, after the transaction which links it has committed.
 - two transactions which update the same datalink are serialized by the row lock, like any
   other update. The second one sees the datalink of the first one after it has committed
   (or fails with a serialization error with REPEATABLE READ).
-- `dlurlpathwrite()` allows only one write of a file at a time: while a write token for the file is
-  unfinished, another call fails (HW308), and a datalink value read before the file was replaced
-  is refused (HW309). So an update cannot silently overwrite another one (a *lost update*).
-  Other ways of writing a new version (`datalink.write_text(datalink, ...)`, `dlreplacecontent()`)
-  do not check this yet.
+- a new version of a file must be made from the current one: each new version records the token
+  of the version it was made from, and an update with a new version made from an older one is
+  refused (HW309). So an update cannot silently overwrite another one (a *lost update*). This holds
+  for `dlurlpathwrite()`, `DLNEWCOPY()`, `dlreplacecontent()` and `datalink.write_text(datalink, ...)`.
+  Several writes of a file can be in progress: the first one to update the datalink wins.
 
 
 Postgres and datalinker
@@ -94,8 +94,8 @@ written and linked after the transaction has ended: the file must be opened for 
 time to live has expired, and then stays valid until the datalink is updated with `DLNEWCOPY()`
 (or the write is backed out with `DLPREVIOUSCOPY()`).
 
-To prevent lost updates, `dlurlpathwrite()` fails while another write of the same file is
-in progress (HW308), and with a datalink value which is no longer the current one (HW309).
+To prevent lost updates, the datalink can only be updated with a new version made from the
+current one (HW309); the first of several writes to update it wins.
 Unfinished write tokens are listed in the view `datalink.updates_in_progress`, and can be
 cancelled with `datalink.cancel_update()`.
 See [`dlurlpathwrite()`](functions.md#user-content-dlurlpathwrite-datalink---time_to_live-interval----text).

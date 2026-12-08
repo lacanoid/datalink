@@ -132,7 +132,7 @@ URL:  file:/var/www/datalink/non_existant_file
 DETAIL:  file does not exist or is not accessible
 HINT:  make sure URL is correct and referenced file actually exists
 CONTEXT:  PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 49 at RAISE
-PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
+PL/pgSQL function datalink.dl_trigger_table() line 111 at assignment
 -- 
 -- case 1.b.1 invalid datalink construction
 insert into med (link) values (dlpreviouscopy('file:///var/www/datalink/installcheck/test1.txt')); -- err
@@ -153,7 +153,7 @@ DETAIL:  from public.med.link as '/var/www/datalink/installcheck/test1.txt'
 CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 112 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
 PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 78 at PERFORM
-PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
+PL/pgSQL function datalink.dl_trigger_table() line 111 at assignment
 -- 15.3 Effect of replacing rows in base tables
 update med set link = dlvalue('file:///var/www/datalink/installcheck/utf8.txt'); -- ok
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
@@ -167,7 +167,7 @@ URL:  file:/var/www/datalink/non_existant_file
 DETAIL:  file does not exist or is not accessible
 HINT:  make sure URL is correct and referenced file actually exists
 CONTEXT:  PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 49 at RAISE
-PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
+PL/pgSQL function datalink.dl_trigger_table() line 111 at assignment
 --
 -- case 1.b.ii.1 external file already linked
 insert into med (link) values (dlvalue('file:///var/www/datalink/installcheck/test1.txt')); -- ok
@@ -181,7 +181,7 @@ DETAIL:  from public.med.link as '/var/www/datalink/installcheck/test4.txt'
 CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 112 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
 PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 78 at PERFORM
-PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
+PL/pgSQL function datalink.dl_trigger_table() line 111 at assignment
 delete from med;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
@@ -195,7 +195,7 @@ HINT:  Make sure that pg_datalinker is running. Perhaps "dlfs start"?
 CONTEXT:  PL/pgSQL function datalink.require_datalinker(integer,text) line 10 at RAISE
 SQL statement "SELECT datalink.require_datalinker()"
 PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 40 at PERFORM
-PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
+PL/pgSQL function datalink.dl_trigger_table() line 111 at assignment
 set datalink.relax = 'm';
 insert into med (link) values (dlvalue('file:///var/www/datalink/installcheck/test1.txt')); -- ok
 WARNING:  DATALINK WARNING - datalinker recommended
@@ -230,7 +230,7 @@ update med set link = dlnewcopy('file:///var/www/datalink/installcheck/utf8.txt'
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
 ERROR:  DATALINK EXCEPTION - referenced file not valid
 DETAIL:  File address is different for update of column public.med.link
-CONTEXT:  PL/pgSQL function datalink.dl_trigger_table() line 86 at RAISE
+CONTEXT:  PL/pgSQL function datalink.dl_trigger_table() line 99 at RAISE
 update med set link = dlvalue('file:///var/www/datalink/installcheck/utf8.txt'); -- ok
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
 WARNING:  DATALINK WARNING - datalinker recommended
@@ -256,7 +256,7 @@ HINT:  Make sure that pg_datalinker is running. Perhaps "dlfs start"?
 CONTEXT:  PL/pgSQL function datalink.require_datalinker(integer,text) line 10 at RAISE
 SQL statement "SELECT datalink.require_datalinker()"
 PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 40 at PERFORM
-PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
+PL/pgSQL function datalink.dl_trigger_table() line 111 at assignment
 set datalink.relax = 'm';
 insert into l values (dlvalue('/var/www/datalink/installcheck/utf8.txt'));
 WARNING:  DATALINK WARNING - datalinker recommended
@@ -286,8 +286,15 @@ HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
  /dlfs/var/www/datalink/installcheck/xxxx~utf8.txt
 (1 row)
 
--- lost updates: an unfinished write token prevents another one
-select dlurlpathwrite(link,'1 hour') as w from l \gset
+-- lost updates: several writes can be in progress, the first to update wins
+select dlurlpathwrite(link,'1 hour') as w1 from l \gset
+WARNING:  DATALINK WARNING - dblink extension recommended
+DETAIL:  Extension dblink is needed for automatic delete of files from aborted transactions
+HINT:  Install dblink extension
+WARNING:  DATALINK WARNING - datalinker recommended
+DETAIL:  Datalinker is needed to purge files created from aborted transactions
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+select dlurlpathwrite(link,'1 hour') as w2 from l \gset
 WARNING:  DATALINK WARNING - dblink extension recommended
 DETAIL:  Extension dblink is needed for automatic delete of files from aborted transactions
 HINT:  Install dblink extension
@@ -295,14 +302,56 @@ WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker is needed to purge files created from aborted transactions
 HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 \set VERBOSITY terse
-select dlurlpathwrite(link) from l; -- err, write in progress
-ERROR:  DATALINK EXCEPTION - write in progress
-FILE:  /var/www/datalink/installcheck/utf8.txt
 select dlurlpathwrite(dlnewcopy(link)) from l; -- err, datalink not current
 ERROR:  DATALINK EXCEPTION - datalink not current
 FILE:  /var/www/datalink/installcheck/utf8.txt
+update l set link = dlnewcopy(:'w1'); -- ok
+NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
+WARNING:  DATALINK WARNING - datalinker recommended
+NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/utf8.txt
+update l set link = dlnewcopy(:'w2'); -- err, datalink not current
+NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
+ERROR:  DATALINK EXCEPTION - datalink not current
+FILE:  /var/www/datalink/installcheck/utf8.txt
+update l set link = dlpreviouscopy(:'w2'); -- err, datalink not current
+NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
+ERROR:  DATALINK EXCEPTION - datalink not current
+FILE:  /var/www/datalink/installcheck/utf8.txt
 \set VERBOSITY default
-update l set link = dlpreviouscopy(:'w'); -- back out the write
+select datalink.cancel_update('/var/www/datalink/installcheck/utf8.txt'); -- the other write
+ cancel_update 
+---------------
+             1
+(1 row)
+
+-- also other ways of writing a new version
+select link as old from l \gset
+update l set link = datalink.write_text(link,'new version'); -- ok
+WARNING:  DATALINK WARNING - dblink extension recommended
+DETAIL:  Extension dblink is needed for automatic delete of files from aborted transactions
+HINT:  Install dblink extension
+WARNING:  DATALINK WARNING - datalinker recommended
+DETAIL:  Datalinker is needed to purge files created from aborted transactions
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
+WARNING:  DATALINK WARNING - datalinker recommended
+DETAIL:  Datalinker process should be running to finalize your commits.
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/utf8.txt
+\set VERBOSITY terse
+update l set link = datalink.write_text(:'old'::datalink,'lost update'); -- err, datalink not current
+WARNING:  DATALINK WARNING - dblink extension recommended
+WARNING:  DATALINK WARNING - datalinker recommended
+NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
+ERROR:  DATALINK EXCEPTION - datalink not current
+FILE:  /var/www/datalink/installcheck/utf8.txt
+\set VERBOSITY default
+select substr(link) from l;
+   substr    
+-------------
+ new version
+(1 row)
+
 -- lost write tokens: list and cancel
 select length(dlurlpathwrite(link,'1 hour')) from l;
 WARNING:  DATALINK WARNING - dblink extension recommended

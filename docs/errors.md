@@ -142,19 +142,14 @@ Start it with `dlfs start`. In some cases `SET datalink.relax = 'm'` makes this 
 The datalinker stopped while `datalink.commit()` was waiting for it. The changes are committed,
 and will be applied when the datalinker runs again.
 
-### HW308 DATALINK EXCEPTION - write in progress
-
-You are using `dlurlpathwrite()`, but the file is already being written:
-another transaction is getting a write token for it, or there is a write token
-for it which has not been finished with `DLNEWCOPY()` or `DLPREVIOUSCOPY()`
-(from a transaction in progress, not used yet and not expired, or in use).
-This prevents lost updates.
-
 ### HW309 DATALINK EXCEPTION - datalink not current
 
-You are using `dlurlpathwrite()` with a datalink value which is not the current one
-of the linked file: the file has been replaced since the value was read.
-Read the datalink again.
+The file has been replaced since the datalink value was read, so a new version made from that
+value would overwrite the newer one (a *lost update*). This is checked by `dlurlpathwrite()`, and
+when the datalink column is updated with a new version (from `DLNEWCOPY()`, `DLPREVIOUSCOPY()` with
+a write token, `dlreplacecontent()` or `datalink.write_text()`), with WRITE ACCESS ADMIN.
+(With WRITE ACCESS TOKEN the error is HW004.) Read the datalink again, and make the new version
+from it.
 
 
 Datalinker errors

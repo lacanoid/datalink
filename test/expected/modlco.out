@@ -41,7 +41,7 @@ URL:  file:/var/www/datalink/installcheck/no_such_file.txt
 DETAIL:  file does not exist or is not accessible
 HINT:  make sure URL is correct and referenced file actually exists
 CONTEXT:  PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 49 at RAISE
-PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
+PL/pgSQL function datalink.dl_trigger_table() line 111 at assignment
 -- back to NONE needs no checks
 update datalink.columns set link_control='NO', integrity='NONE'
  where table_name='modlco1' and column_name='link';

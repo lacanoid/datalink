@@ -81,7 +81,12 @@ static PGresult *run_authorize(PGconn *conn, const char *path, const char *op) {
 	const char *paramValues[2] = { path, op };
 
 	return PQexecParams(conn,
-		"SELECT datalink.dl_authorize($1,$2::\"char\")",
+		/* with the address ({dev,inode}) of the linked file, if the
+		   path authorized is that of a linked file */
+		"SELECT p, lf.address[1], lf.address[2]"
+		"  FROM datalink.dl_authorize($1,$2::\"char\") p"
+		"  LEFT JOIN datalink.dl_linked_files lf"
+		"    ON lf.path = p AND lf.state = 'LINKED'",
 		2,        // two params
 		NULL,     // let PostgreSQL deduce types
 		paramValues,
@@ -114,7 +119,14 @@ static PGresult *exec_ok(PGconn *conn, const char *sql) {
 	return NULL;
 }
 
-static char *authorize(const char *path, char op) {
+/* address of a linked file, as stored when it was linked */
+struct file_addr {
+	int set;
+	unsigned long long dev, ino;
+};
+
+static char *authorize_addr(const char *path, char op, struct file_addr *addr) {
+	if (addr) addr->set = 0;
 	const char opstr[2] = { op, '\0' };
 	int in_xact = (op == 'w');
 
@@ -164,9 +176,18 @@ static char *authorize(const char *path, char op) {
 	}
 
 	char *authorized_path = strdup(PQgetvalue(res, 0, 0));
+	if (addr && !PQgetisnull(res, 0, 1) && !PQgetisnull(res, 0, 2)) {
+		addr->dev = strtoull(PQgetvalue(res, 0, 1), NULL, 10);
+		addr->ino = strtoull(PQgetvalue(res, 0, 2), NULL, 10);
+		addr->set = 1;
+	}
 	PQclear(res);
 	if (!authorized_path && in_xact) PQclear(PQexec(conn, "ROLLBACK"));
 	return authorized_path;
+}
+
+static char *authorize(const char *path, char op) {
+	return authorize_addr(path, op, NULL);
 }
 
 /*
@@ -272,7 +293,8 @@ static int dl_open(const char *path, struct fuse_file_info *fi) {
 	if (!want_write && (fi->flags & O_TRUNC)) return -EACCES;
 
 	/* for 'w' this starts a transaction, ended with end_write() below */
-	char *real_path = authorize(path, want_write ? 'w' : 'f');
+	struct file_addr addr;
+	char *real_path = authorize_addr(path, want_write ? 'w' : 'f', &addr);
 	if (!real_path) return -EACCES;
 
 	/* preserve the caller's access mode and append flag. O_TRUNC is
@@ -289,6 +311,14 @@ static int dl_open(const char *path, struct fuse_file_info *fi) {
 
 	struct stat st;
 	int res = check_open_file(fd, want_write, &st);
+	/* a linked file must be the one which was linked: not another file
+	   put in its place, e.g. by renaming its directory */
+	if (res == 0 && addr.set &&
+	    ((unsigned long long) st.st_dev != addr.dev ||
+	     (unsigned long long) st.st_ino != addr.ino)) {
+		fprintf(stderr, "pg_dlfuse: %s is not the file which was linked\n", path);
+		res = -EACCES;
+	}
 	if (res == 0) res = restore_blocking(fd, fi->flags);
 	if (res != 0) {
 		close(fd);

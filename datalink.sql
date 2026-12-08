@@ -1601,6 +1601,19 @@ begin
                            hint = 'Supply value with valid write token (DLNEWCOPY) or set write_access to ADMIN';
               end if; -- tokens not matching
             end if; -- token
+            -- prevent lost updates: a new version (DLNEWCOPY(), also from
+            -- DLURLPATHWRITE(), DLREPLACECONTENT() and write()) must be made
+            -- from the current one, whose token it has in 'o'
+            if opt.write_access = 'ADMIN' and link1 is not null
+               and link2::jsonb->>'o' is not null
+               and link2::jsonb->>'o' is distinct from link1::jsonb->>'b' then
+              raise exception e'DATALINK EXCEPTION - datalink not current\nFILE:  %',
+                              pg_catalog.dlurlpathonly(link1)
+              using errcode = 'HW309',
+                     detail = format('the new version of the file in column %s.%I was not made from the current one',
+                                     tg_relid::regclass::text,r.column_name),
+                       hint = 'the file has been replaced meanwhile: read the datalink again, and make the new version from it';
+            end if; -- not current
             if link1::jsonb->>'a' is distinct from link2::jsonb->>'a' THEN
               raise exception 'DATALINK EXCEPTION - referenced file not valid' using
                       errcode = 'HW007',
@@ -2377,8 +2390,9 @@ BEGIN
                     detail = 'DLURLPATHWRITE can only be used with local file URLs',
                     hint = 'make sure you are using a file: URL scheme';
   end if;
-  -- prevent lost updates: the datalink must be the current one,
-  -- and no other write of the file may be in progress
+  -- the datalink must be the current one. Several writes of a file can be
+  -- in progress: the first one to update the datalink with its new version
+  -- wins, the others are refused then (their 'o' is not current any more)
   perform datalink.dl_file_write_check(link,caller);
   if not (datalink.link_control_options($1)).write_access > 'BLOCKED' then
     raise exception 'DATALINK EXCEPTION - invalid datalink' 
@@ -2399,7 +2413,8 @@ BEGIN
   path   := base||'#'||(l1::jsonb->>'b');
   wtoken := datalink.dl_newtoken();
   url    := datalink.uri_set('file:/'::text,'path',base);
-  -- ttl > 0: the write token expires after ttl; otherwise it never expires
+  -- ttl > 0: the write token expires after ttl; otherwise it is valid until
+  -- the end of this transaction (the datalinker then purges the copy)
   perform datalink.dl_file_new(path,'e',link,wtoken,
                                expires=>case when ttl > '0' then now()+ttl end,
                                caller=>caller);
@@ -2432,14 +2447,6 @@ declare
   f record;
 begin
   base := pg_catalog.dlurlpathonly(link);
-  -- serialize checks for the same file until the end of the transaction,
-  -- when the write token of a concurrent call is visible
-  if not pg_try_advisory_xact_lock(1145853778,hashtext(base)) then -- 'DLWR'
-    raise exception e'DATALINK EXCEPTION - write in progress\nFILE:  %',base
-    using errcode = 'HW308',
-          detail = 'another transaction is getting a write token for this file',
-          hint = 'try again later';
-  end if;
   -- the datalink must have the token of the linked file,
   -- otherwise someone else has replaced the file in the meantime
   select token, attrelid, attnum into lf from datalink.dl_linked_files where path = base;
@@ -2467,34 +2474,6 @@ begin
                             where attrelid = lf.attrelid and attnum = lf.attnum),
                           lf.attrelid::regclass),
           hint = 'DLURLPATHWRITE() is for writing a new version of the file, to be linked with UPDATE';
-  end if;
-  -- an unfinished write token for the file prevents another one:
-  -- one from a transaction in progress, an unused one which has not
-  -- expired yet, or one in use (opened for write)
-  select nf.path, nf.kind, nf.expires, pg_xact_status(nf.txid) as xact_status,
-         nf.txid = pg_current_xact_id_if_assigned() as mine
-    into f
-    from datalink.dl_new_files nf
-   where nf.kind in ('e','f')
-     and left(nf.path,length(base)+1) = base||'#'
-     and pg_xact_status(nf.txid) is distinct from 'aborted'
-     and ( pg_xact_status(nf.txid) = 'in progress'
-           or ( nf.expires is not null
-                and (nf.kind = 'f' or nf.expires > now()) ) )
-   limit 1;
-  if found then
-    raise exception e'DATALINK EXCEPTION - write in progress\nFILE:  %',base
-    using errcode = 'HW308',
-          detail = case
-                   when f.mine
-                   then 'the file is already being written in this transaction'
-                   when f.xact_status = 'in progress'
-                   then 'the file is being written in another transaction'
-                   when f.kind = 'f'
-                   then 'the file is being written with a write token'
-                   else format('a write token for the file is valid until %s',f.expires)
-                   end,
-          hint = 'finish the write with DLNEWCOPY() or DLPREVIOUSCOPY() and the write token, or wait for it to expire';
   end if;
 end
 $$
@@ -3775,8 +3754,10 @@ BEGIN
   if t is not null then
    -- an unused write token is valid until it expires, one in use
    -- (opened for write) until it is finished here
+   -- the file now belongs to this transaction: the purge leaves it alone
+   -- until the link job of this transaction has moved it into place
    update datalink.dl_new_files
-      set kind='t'
+      set kind='t', txid=pg_current_xact_id()
     where token = t
       and (kind = 'f' or (kind = 'e' and (expires is null or expires > now())))
    returning oldlink,path into r;
@@ -3791,6 +3772,11 @@ BEGIN
       link := jsonb_set(link::jsonb,'{b}',to_jsonb(t));
       link := jsonb_set(link::jsonb,'{k}',to_jsonb('n'::text));
      else
+      -- back out: the datalink stays as it was, if it is still current
+      t1 := coalesce(link::jsonb->>'b',datalink.uri_get(link,'token'));
+      if t1 is not null then
+        link := jsonb_set(link::jsonb,'{o}',to_jsonb(t1));
+      end if;
       link := jsonb_set(link::jsonb,'{k}',to_jsonb('p'::text));
      end if;
      return link; 

@@ -141,13 +141,23 @@ set datalink.relax = 'm';
 insert into l values (dlvalue('/var/www/datalink/installcheck/utf8.txt'));
 select substr(link) from l;
 select regexp_replace(dlurlpathwrite(link),'[a-f0-9\-]{30,}','xxxx','g') as dlurlpathwrite1 from l;
--- lost updates: an unfinished write token prevents another one
-select dlurlpathwrite(link,'1 hour') as w from l \gset
+-- lost updates: several writes can be in progress, the first to update wins
+select dlurlpathwrite(link,'1 hour') as w1 from l \gset
+select dlurlpathwrite(link,'1 hour') as w2 from l \gset
 \set VERBOSITY terse
-select dlurlpathwrite(link) from l; -- err, write in progress
 select dlurlpathwrite(dlnewcopy(link)) from l; -- err, datalink not current
+update l set link = dlnewcopy(:'w1'); -- ok
+update l set link = dlnewcopy(:'w2'); -- err, datalink not current
+update l set link = dlpreviouscopy(:'w2'); -- err, datalink not current
 \set VERBOSITY default
-update l set link = dlpreviouscopy(:'w'); -- back out the write
+select datalink.cancel_update('/var/www/datalink/installcheck/utf8.txt'); -- the other write
+-- also other ways of writing a new version
+select link as old from l \gset
+update l set link = datalink.write_text(link,'new version'); -- ok
+\set VERBOSITY terse
+update l set link = datalink.write_text(:'old'::datalink,'lost update'); -- err, datalink not current
+\set VERBOSITY default
+select substr(link) from l;
 -- lost write tokens: list and cancel
 select length(dlurlpathwrite(link,'1 hour')) from l;
 select path, owner, state, xact_status from datalink.updates_in_progress where state not in ('ENDED','ABORTED');

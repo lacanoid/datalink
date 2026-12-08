@@ -195,7 +195,14 @@ sub main() {
              for update of lf
         }),
         'job_set'=>$dbh->prepare(q{
-          update dl_linked_files set state = $2, info  = $3, err   = $4
+          update dl_linked_files set state = $2::file_link_state, info  = $3::jsonb, err   = $4,
+                 -- the address the file has now, once linked (unique)
+                 address = case
+                   when $2::file_link_state = 'LINKED' and $3::jsonb->>'addr' is not null
+                    and not exists ( select 1 from dl_linked_files o
+                                      where o.address = ($3::jsonb->>'addr')::text[]
+                                        and o.path <> $1 )
+                   then ($3::jsonb->>'addr')::text[] else address end
            where path  = $1
         }),
         'job_delete'=>$dbh->prepare(q{ delete from dl_linked_files where path = $1 }),
@@ -779,6 +786,14 @@ sub file_link {
 
     if($opt->{write_access} ne 'FS') {
         file_block($path);
+    }
+
+    # the address of the file as linked now: a new version or a recovered
+    # one has replaced the file since file_link_info() was called
+    my $fl = path_open($path);
+    if($fl && $fl->{fh}) {
+        my $sl = stat_hash($fl->{stat});
+        $r->{addr} = '{'.$sl->{dev}.','.$sl->{inode}.'}';
     }
 
     return $r;
