@@ -15,8 +15,18 @@ dlfs
 -----
 
 PostgreSQL datalink file manager control program. Run it as `root`.
+Give a command as its argument, as in `dlfs status`, or start `dlfs` without one to type
+commands interactively (`help` lists them, `quit` or Ctrl-D leaves):
 
-    # dlfs 
+    # dlfs
+    dlfs 0.26.1104 - type help for commands, quit to leave
+    dlfs> list
+    /var/www/datalink/
+    dlfs> check
+    All linked files are in order
+    dlfs> quit
+
+Commands:
 
         show                 - show version and system configuration
         bind [dbname] [port] - bind file manager to a database
@@ -30,11 +40,13 @@ PostgreSQL datalink file manager control program. Run it as `root`.
         files                - show linked files
         usage                - show directory usage
         save                 - save directory settings from database to /etc
-        reconcile [-v]       - check that linked files are in step with the database
+        check [-v]           - check that linked files are in step with the database
 
         start                - starts the file manager
         stop                 - stop the file manager
         restart              - restart file manager
+        enable               - start the file manager at boot (systemctl enable)
+        disable              - do not start the file manager at boot (systemctl disable)
         status               - show file manager status
         ps                   - show the file manager processes running on the system
         log                  - monitor file manager log
@@ -46,9 +58,11 @@ PostgreSQL datalink file manager control program. Run it as `root`.
     # dlfs bind mydb 5432
     # dlfs add /var/www/datalink/
     # dlfs start
+    # dlfs enable
     # dlfs status
 
-`reconcile` runs `pg_dlreconcile`, see [Recovery](recovery.md).
+`start`, `stop`, `enable` and `disable` act on both services, `pg_datalinker` and `pg_dlfuse`
+(with `systemctl` where there is systemd). `check` runs `pg_dlreconcile`, see [Recovery](recovery.md).
 `dirs`, `files` and `usage` show the views `datalink.directory`, `datalink.linked_files`
 and `datalink.usage`. `log` follows the datalinker's log, `/var/log/postgresql/pg_datalinker.log`.
 

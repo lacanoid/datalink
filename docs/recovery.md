@@ -79,10 +79,10 @@ without its files, the files are not restored with it. To bring them in step aga
 
 1. Stop the datalinker before the restore: `dlfs stop`.
 2. Restore the database.
-3. Run `dlfs reconcile` (or `pg_dlreconcile`, as root). It compares the linked files in the
+3. Run `dlfs check` (or `pg_dlreconcile`, as root). It compares the linked files in the
    database with the files and reports what does not match, with what to do about it:
 
-       # dlfs reconcile
+       # dlfs check
        REPLACED     /var/www/datalink/test3.txt  (another file than the one linked from my_table)
                     - the linked version is in /var/www/datalink/test3.txt#ae3cc23d-...: link it again with its token
        NOT_LINKED   /var/www/datalink/new.txt  (immutable, but not linked)
