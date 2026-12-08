@@ -15,7 +15,7 @@ This extension differs from the SQL standard in following:
 * `DLREPLACECONTENT(target, source)` takes any URL as the source, also one on the web (with the role `datalink_web`).
   The standard only allows a source named like the target plus a suffix of up to 20 characters
 * tokens are embedded in file names before the name, separated with `~`, as in `/dir/TOKEN~file.txt`
-  (`;`, `,`, `_`, `:` and `@` are accepted too). DB2 puts the token before the name with `;`
+  (`;`, `,`, `_`, `:` and `@` are accepted too)
 * changes to files are applied by the datalinker after the transaction commits, not as part of it
   (see [Transactions](transactions.md)), and there is no RECONCILE utility (see [Recovery](recovery.md))
 * the link control options of a column can be changed (`datalink.modlco()`), also when it has values,

@@ -75,7 +75,7 @@ Restoring the database
 The datalinker keeps the files in step with the database as it goes. When the database is
 restored from a backup, or recovered to an earlier point in time, the files are not restored with it:
 they stay as they were when the database was lost. There is no utility to bring them in step again
-(such as RECONCILE in DB2), so check them as follows.
+yet, so check them as follows.
 
 Before restoring the database, stop the datalinker (`dlfs stop`), so that it does not act on the
 restored state before you have checked it. Then, after the restore:

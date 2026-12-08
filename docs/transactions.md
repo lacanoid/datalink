@@ -18,8 +18,8 @@ The datalinker then replaces old files with new ones, which on unix is a fast at
 This is somewhat analogous to the way MVCC rows are created in postgres itself. This applies to functions
 `datalink.write()`, `datalink.write_text()`, `dlreplacecontent()` and `dlurlpathwrite()`.
 
-Unlike in DB2, where the Data Links File Manager takes part in the transaction itself (two-phase commit),
-the datalinker applies the changes *after* the transaction has committed. So:
+The datalinker does not take part in the transaction itself (as in a two-phase commit):
+it applies the changes *after* the transaction has committed. So:
 
 - errors found by the datalinker (for example a file which was replaced by a symbolic link meanwhile)
   cannot roll back the transaction. The file then goes into state `ERROR`, shown in the `err`

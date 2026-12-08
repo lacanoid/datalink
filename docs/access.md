@@ -56,7 +56,7 @@ the content of files with the help of `DLURLPATH` function.
 Link control options and the SQL standard
 -----------------------------------------
 
-The SQL standard (and DB2) specify link control options in the column definition, for example
+The SQL standard specifies link control options in the column definition, for example
 
     CREATE TABLE t (link DATALINK FILE LINK CONTROL INTEGRITY ALL
                     READ PERMISSION DB WRITE PERMISSION ADMIN REQUIRING TOKEN FOR UPDATE
@@ -80,7 +80,7 @@ This syntax is not supported (see [Caveats](caveats.md)). Instead, set the optio
 
     mydb=# create table t2 (link datalink(162));
 
-| SQL standard, DB2                               | `datalink.columns`        |
+| SQL standard                                    | `datalink.columns`        |
 |-------------------------------------------------|---------------------------|
 | NO LINK CONTROL                                 | link_control = 'NO'       |
 | FILE LINK CONTROL                               | link_control = 'FILE'     |

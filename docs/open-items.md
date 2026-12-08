@@ -19,7 +19,7 @@ Security
   prefixes, or to SELECT privilege on the directory)?
 - **Renaming directories breaks INTEGRITY ALL.** Linked files are immutable,
   but the directories they are in are not: their owner can rename or move a
-  directory, and the linked files with it. DB2's file system filter refuses
+  directory, and the linked files with it. A file system filter could refuse
   to rename directories with linked files. Options: document it; make the
   datalinker set the append-only flag (`chattr +a`) on directories with
   linked files (entries can be added, not removed or renamed); a check in
@@ -65,30 +65,25 @@ Compared with other implementations
 -----------------------------------
 
 From [darold/datalink](https://github.com/darold/datalink) (README and its
-PgConf Asia 2019 talk) and the IBM *DB2 Data Links Manager Administration
-Guide and Reference* (version 8, 2002):
+PgConf Asia 2019 talk) and other implementations:
 
-- **Reconcile.** DB2 has RECONCILE (and `db2_recon_aid`), and darold plans a
-  "Datalink reconciler": after the database (or the file system) is restored
-  to an earlier point in time, datalinks refer to older tokens, while
-  `dl_linked_files` and the files (owner, mode, immutable flag, which version
-  is in place) may not match. DB2 rules, per linked file:
-  RECOVERY NO: file missing, or (WRITE BLOCKED) size or mtime changed since
-  linking: the datalink is set to NULL. RECOVERY YES: if missing or changed,
-  the linked version is restored from the backup, a changed file is kept as
-  `.MOD`. Unlinked files are not checked. Everything is written to an
-  exception report. A `datalink.reconcile()` (or `dlfs reconcile`) could do
-  the same: we keep all versions as `path#token`, and store size and mtime.
+- **Reconcile.** darold plans a "Datalink reconciler": after the database
+  (or the file system) is restored to an earlier point in time, datalinks
+  refer to older tokens, while `dl_linked_files` and the files (owner, mode,
+  immutable flag, which version is in place) may not match (see
+  `docs/recovery.md`). Possible rules, per linked file: RECOVERY NO: file
+  missing, or (WRITE BLOCKED) size or mtime changed since linking: set the
+  datalink to NULL. RECOVERY YES: if missing or changed, restore the linked
+  version from the backup, keeping a changed file under another name.
+  Report everything. A `datalink.reconcile()` (or `dlfs reconcile`) could do
+  this: we keep all versions as `path#token`, and store size and mtime.
 - **Retention of versions.** Backups and recovery copies are never deleted.
-  darold has `dl_keep_max_copies`. DB2 keeps backups of linked files as long
-  as one of the retained database backups (`num_db_backups`) may need them,
-  and for `dl_time_drop` days after DROP DATABASE: retention tied to the
-  database's point in time recovery window. Either would keep disks from
-  filling up.
+  darold has `dl_keep_max_copies`. Backups could also be kept as long as a
+  retained database backup may need them (retention tied to the database's
+  point in time recovery window). Either would keep disks from filling up.
 - **Backups on the same file system.** Our backups are next to the files
-  (`path#token`), so a lost disk loses both. DB2 archives to a separate
-  archive area (another disk, or an archive server), and recommends keeping
-  it on a different file system. An optional archive directory or command?
+  (`path#token`), so a lost disk loses both. An optional archive directory
+  (on another file system) or archive command?
 - **Lost updates, the rest.** `dlurlpathwrite()` now refuses a second write
   of a file and a stale datalink. Other ways of writing a new version
   (`write_text(datalink)`, `dlreplacecontent()`) are not checked, and

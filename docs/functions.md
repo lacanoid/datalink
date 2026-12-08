@@ -87,6 +87,27 @@ of `WRITE ACCESS TOKEN` columns.
 Updating a `RECOVERY YES` datalink column with the new value of the datalink will also cause datalinker to 
 create a new backup of file contents.
 
+    mydb=> select link from my_table;
+                                              link
+    ----------------------------------------------------------------------------------------
+     {"a": "file:/var/www/datalink/test1.txt", "b": "4a6f4d05-a8ac-464e-86d0-c1e91c2cf2d6"}
+    (1 row)
+
+    mydb=> select dlnewcopy(link) from my_table;
+                                                                       dlnewcopy
+    -----------------------------------------------------------------------------------------------------------------------------------------------
+     {"a": "file:/var/www/datalink/test1.txt", "b": "67a894f4-3c77-4850-a36a-701fcec5f67e", "k": "n", "o": "4a6f4d05-a8ac-464e-86d0-c1e91c2cf2d6"}
+    (1 row)
+
+The new token is in `b`, the previous one in `o`. Usually the new copy is written by a function which
+returns such a datalink, for example `datalink.write_text(datalink, ...)`, or through a path from
+`dlurlpathwrite()`, which is then given to `dlnewcopy()`:
+
+    mydb=> update my_table set link = dlnewcopy('/dlfs/var/www/datalink/3841b151-332c-4933-aa8c-05c4a5e6cb4b~test1.txt');
+    NOTICE:  DATALINK UNLINK:/var/www/datalink/test1.txt
+    NOTICE:  DATALINK LINK:/var/www/datalink/test1.txt
+    UPDATE 1
+
 #### dlpreviouscopy( datalink [ , has_token integer ] ) → datalink
 
 Return previous version of the datalink, if available. 
@@ -99,6 +120,39 @@ If `has_token` > 0 then the function will try to establish token value for a dat
 2. token value stored in a datalink
 3. look for token in datalink filename
 4. generate a new token
+
+Restoring an earlier version of a file, kept with `RECOVERY YES` as `file#token`
+(see [`datalink.revisions()`](#user-content-datalinkrevisions-file_path---table-rev-ctime-link) and
+[Recovery](recovery.md)). This needs a column with `WRITE ACCESS ADMIN`:
+
+    mydb=> select datalink.read_text(link) from my_table;
+     read_text
+    -----------
+     Hello    +
+     again    +
+
+    (1 row)
+
+    mydb=> update my_table set link = dlpreviouscopy('/var/www/datalink/test1.txt#c3987bb6-c7bf-4c74-bac7-4d78f5599608');
+    NOTICE:  DATALINK UNLINK:/var/www/datalink/test1.txt
+    NOTICE:  DATALINK LINK:/var/www/datalink/test1.txt
+    UPDATE 1
+
+    mydb=> call datalink.commit();
+    CALL
+
+    mydb=> select datalink.read_text(link) from my_table;
+     read_text
+    -----------
+     Hello    +
+     world    +
+
+    (1 row)
+
+With a write token from `dlurlpathwrite()`, `dlpreviouscopy()` backs out the write: the linked file
+stays as it is, and the new copy is deleted.
+
+    mydb=> update my_table set link = dlpreviouscopy('/dlfs/var/www/datalink/3841b151-332c-4933-aa8c-05c4a5e6cb4b~test1.txt');
 
 ### copying file contents
 
@@ -413,11 +467,28 @@ These are intended to be used with constraints.
 
 #### datalink.is_valid( datalink ) → boolean
 
-Indicates that a datalink URL is valid.
+Indicates that a datalink URL is valid. An invalid URL raises an error, so in a constraint it is rejected.
+
+    mydb=> select datalink.is_valid(dlvalue('http://www.example.org/index.html'));
+     is_valid
+    ----------
+     t
+    (1 row)
+
+    mydb=> create table links (link datalink check (datalink.is_valid(link)));
 
 #### datalink.is_local( datalink ) → boolean
 
 Indicates that a datalink references a local file.
+
+    mydb=> select datalink.is_local(dlvalue('/var/www/datalink/test1.txt')),
+                  datalink.is_local(dlvalue('http://www.example.org/'));
+     is_local | is_local
+    ----------+----------
+     t        | f
+    (1 row)
+
+    mydb=> create table files (link datalink check (datalink.is_local(link)));
 
 #### datalink.is_http_success( datalink ) → boolean
 
@@ -428,13 +499,13 @@ URI manipulation
 
 You can use `extract(part from datalink)` as a shortcut for `datalink.uri_get`.
 
-    mydb=> select extract('host' from dlvalue('http://www.github.com/robots.txt');
+    mydb=> select extract('host' from dlvalue('http://www.github.com/robots.txt'));
          extract 
     ----------------
      www.github.com
     (1 row)
 
-    mydb=> select extract('basename' from dlvalue('http://www.github.com/robots.txt');
+    mydb=> select extract('basename' from dlvalue('http://www.github.com/robots.txt'));
      extract 
     ---------
      robots
@@ -445,20 +516,77 @@ You can use `extract(part from datalink)` as a shortcut for `datalink.uri_get`.
 Get a part of URI, returns text.
 Part can be one of  `scheme`, `userinfo`, `server`, `host`, `port`, `path`, `dirname`, `filename`, `basename`, `suffix`, `query`, `fragment`, `token`, `normal` or `only`.
 
+    mydb=> select part, datalink.uri_get('http://user@www.example.org:8080/docs/report.pdf?x=1#top', part)
+             from unnest(array['scheme','userinfo','server','host','port','path','dirname',
+                               'filename','basename','suffix','query','fragment']) part;
+       part   |       uri_get
+    ----------+----------------------
+     scheme   | http
+     userinfo | user
+     server   | www.example.org:8080
+     host     | www.example.org
+     port     | 8080
+     path     | /docs/report.pdf
+     dirname  | /docs/
+     filename | report.pdf
+     basename | report
+     suffix   | .pdf
+     query    | x=1
+     fragment | top
+    (12 rows)
+
+`normal` is the normalized URI, `only` the URI without the fragment, and `token` a token in the fragment:
+
+    mydb=> select datalink.uri_get('HTTP://WWW.Example.org:80/a/../b/./c.html','normal');
+                  uri_get
+    ------------------------------------
+     http://www.example.org:80/b/c.html
+    (1 row)
+
+    mydb=> select datalink.uri_get('file:/var/www/datalink/test1.txt#7c0b8e3a-5d1f-4c3e-9a2b-1e2f3a4b5c6d','token');
+                   uri_get
+    --------------------------------------
+     7c0b8e3a-5d1f-4c3e-9a2b-1e2f3a4b5c6d
+    (1 row)
+
 #### datalink.uri_get( datalink , part ) → text
 
 Get a part of a datalink's URI, returns text.
 Part can be specified same as above.
+
+    mydb=> select datalink.uri_get(dlvalue('/var/www/datalink/test1.txt'),'filename');
+      uri_get
+    -----------
+     test1.txt
+    (1 row)
 
 #### datalink.uri_set( uri text , part , value text ) → text
 
 Set a part of URI to a value, returns new URI.
 Part can be one of  `src`, `scheme`,  `authority`, `userinfo`, `server`,  `host`, `port`, `path`, `path_query`, `host_port`, `filename`, `basename`, `suffix`, `query`, `fragment` or `token`.
 
+    mydb=> select datalink.uri_set('http://www.example.org/docs/report.pdf','suffix','html');
+                     uri_set
+    -----------------------------------------
+     http://www.example.org/docs/report.html
+    (1 row)
+
+    mydb=> select datalink.uri_set('http://www.example.org/docs/report.pdf','host','example.com');
+                  uri_set
+    ------------------------------------
+     http://example.com/docs/report.pdf
+    (1 row)
+
 #### datalink.uri_set( link datalink , part , value text ) → datalink
 
 Set a part of datalinks's URI to a value, returns same datalink with new URI.
 Part can be specified same as above.
+
+    mydb=> select datalink.uri_set(dlvalue('/var/www/datalink/test1.txt'),'filename','test2.txt');
+                      uri_set
+    -------------------------------------------
+     {"a": "file:/var/www/datalink/test2.txt"}
+    (1 row)
 
 Web access
 ----------
@@ -494,8 +622,17 @@ Only superuser can execute this function, execute permission for other users mus
 Use CURL to fetch content from the World Wide Web via GET request and save it to a local file.
 
 When parameter `persistent` is nonzero, then created file will be permanent, otherwise it will be temporary and deleted and the end of the transaction.
+The file must not exist yet, and the user must have CREATE privilege on the directory.
 
-Only superuser can execute this function, execute permission for other users must be explicitly granted.
+    mydb=# select * from datalink.curl_save('/var/www/datalink/copy.txt','file:///var/www/datalink/test1.txt',1);
+             file_path          |                url                 | ok | rc | size | content_type |  filetime  | elapsed | error
+    ----------------------------+------------------------------------+----+----+------+--------------+------------+---------+-------
+     /var/www/datalink/copy.txt | file:///var/www/datalink/test1.txt | t  |  0 |   12 |              | 1796637600 | 4.8e-05 |
+    (1 row)
+
+Use `select * from datalink.curl_save(...)`, not `select (datalink.curl_save(...)).*`, which would call it once for each column.
+
+Only superuser and members of role `datalink_web` can execute this function.
 
 
 Reading files
@@ -510,15 +647,49 @@ If the file is linked with `READ ACCESS DB` access is first checked with `dl_aut
 This implements access with filename-embedded read tokens as per SQL standard.
 A user can alternatively have SELECT privilege on the directory to read the file.
 
+`position` counts from 1, `length` is in bytes.
+
+    mydb=> select datalink.read_text('/var/www/datalink/test1.txt');
+     read_text
+    -----------
+     Hello    +
+     world    +
+
+    (1 row)
+
+    mydb=> select datalink.read_text('/var/www/datalink/test1.txt',7,5);
+     read_text
+    -----------
+     world
+    (1 row)
+
+With a read token, as made by `dlurlpath()`:
+
+    mydb=> select datalink.read_text(dlurlpath(link)) from my_table;
+
 #### datalink.read_text( datalink [ , position [ , length ] ] ) → text
 Read datalink contents as text. Datalink can be anywhere on the web.
 
 Returns text.
 
+    mydb=> select datalink.read_text(link) from my_table;
+     read_text
+    -----------
+     Hello    +
+     world    +
+
+    (1 row)
+
 #### datalink.read( file_path [ , position [ , length ] ] ) → bytea 
 Read local file contents as binary. 
 
 Returns bytea.
+
+    mydb=> select datalink.read('/var/www/datalink/test1.txt',1,5);
+         read
+    --------------
+     \x48656c6c6f
+    (1 row)
 
 If the file is linked with `READ ACCESS DB` access is first checked with `dl_authorize()`.
 This implements access with filename-embedded read tokens as per SQL standard.
@@ -529,10 +700,30 @@ Read local file contents as lines of text.
 
 Returns set of lines with line numbers and file offset.
 
+    mydb=> select * from datalink.read_lines('/var/www/datalink/test1.txt');
+     i | o | line
+    ---+---+-------
+     1 | 1 | Hello
+     2 | 7 | world
+    (2 rows)
+
+    mydb=> select * from datalink.read_lines('/var/www/datalink/test1.txt',7);
+     i | o | line
+    ---+---+-------
+     1 | 7 | world
+    (1 row)
+
 #### datalink.read_lines( datalink [ , position ] ) → table (i,o,line)
 Read datalink contents as lines of text. Currently works only for local files.
 
 Returns set of lines with line numbers and file offset.
+
+    mydb=> select l.* from my_table, datalink.read_lines(link) l;
+     i | o | line
+    ---+---+-------
+     1 | 1 | Hello
+     2 | 7 | world
+    (2 rows)
 
 
 New file creation
@@ -578,6 +769,14 @@ When parameter `persistent` is nonzero, then created file will be permanent, oth
 
 User must have CREATE privilege on the directory.
 
+    mydb=> select datalink.write('/var/www/datalink/hello.bin','\x48656c6c6f'::bytea,1);
+                write            
+    -----------------------------
+     /var/www/datalink/hello.bin
+    (1 row)
+
+    mydb=> insert into my_table (link) values (dlvalue('/var/www/datalink/hello.bin'));
+
 #### datalink.write( datalink , content bytea [ , persistent integer ] ) → datalink
 Write datalink contents as binary. New version of file is created and then old file is replaced by the datalinker when transaction is committed.
 
@@ -587,17 +786,53 @@ When parameter `persistent` is nonzero, then created file will be permanent, oth
 
 Returns new datalink, which can be used for update of a datalink column.
 
+    mydb=> update my_table set link = datalink.write(link,'\x48656c6c6f'::bytea) where id = 1;
+
 File information functions
 --------------------------
 
 #### datalink.fileexists( datalink ) → integer
 Check if file exists.
+Returns 1 if it does, 0 if it does not.
+
+    mydb=> select datalink.fileexists(link) from my_table;
+     fileexists 
+    ------------
+              1
+    (1 row)
+
+    mydb=> select datalink.fileexists(dlvalue('/nonesuch.txt'));
+     fileexists 
+    ------------
+              0
+    (1 row)
 
 #### datalink.getlength( datalink ) → bigint
 Return file size in bytes.
 
+    mydb=> select datalink.getlength(link) from my_table;
+     getlength 
+    -----------
+            12
+    (1 row)
+
 #### datalink.has_updated( datalink ) → integer
 Returns whether linked file has changed since it was linked. This makes sense only for INTEGRITY ALL WRITE ACCESS FS datalinks.
+Returns 0 if the file is unchanged, 1 if it has changed, and null with a warning if the file is not linked.
+
+    mydb=> select datalink.has_updated(link) from fs_table;
+     has_updated 
+    -------------
+               0
+    (1 row)
+
+    % echo more >> /var/www/datalink/test2.txt
+
+    mydb=> select datalink.has_updated(link) from fs_table;
+     has_updated 
+    -------------
+               1
+    (1 row)
 
 #### datalink.stat( file_path ) → record
 #### datalink.stat( datalink ) → record
@@ -620,9 +855,25 @@ and `link` a datalink with its token, which can be linked to put this version ba
 This lists the file's directory, which needs the privileges of `pg_ls_dir()`.
 
     mydb=> select rev, ctime, link from datalink.revisions('/var/www/datalink/test1.txt');
+     rev |         ctime          |                                               link
+    -----+------------------------+--------------------------------------------------------------------------------------------------
+      -1 | 2026-12-08 00:04:41+00 | {"a": "file:/var/www/datalink/test1.txt", "b": "079b91e3-8810-4960-8131-b22567b6b904", "k": "p"}
+      -2 | 2026-12-07 10:00:00+00 | {"a": "file:/var/www/datalink/test1.txt", "b": "c3987bb6-c7bf-4c74-bac7-4d78f5599608", "k": "p"}
+    (2 rows)
+
+Put an older version back in place (this needs WRITE ACCESS ADMIN, see `DLPREVIOUSCOPY()`):
+
+    mydb=> update my_table set link = dlpreviouscopy(r.link)
+             from datalink.revisions('/var/www/datalink/test1.txt') r where r.rev = -2;
 
 #### datalink.revision( datalink [ , revision integer ] ) → datalink
 Returns the datalink of one version from `datalink.revisions()`, by default the newest (-1).
+
+    mydb=> select datalink.revision(link,-2) from my_table;
+                                                 revision
+    --------------------------------------------------------------------------------------------------
+     {"a": "file:/var/www/datalink/test1.txt", "b": "c3987bb6-c7bf-4c74-bac7-4d78f5599608", "k": "p"}
+    (1 row)
 
 (In)compatibility functions
 ---------------------------
@@ -632,13 +883,37 @@ These are in `pg_catalog` schema, so generally you don't need to specify a schem
 #### substr( datalink [ , position [ , length ] ] ) → text
 Return substring of length from a file starting with offset.
 
+    mydb=> select substr(link,7,5) from my_table;
+     substr 
+    --------
+     world
+    (1 row)
+
 #### length( datalink ) → bigint
 Return file size in bytes. Shortcut for `datalink.getlength()`.
+
+    mydb=> select length(link) from my_table;
+     length 
+    --------
+         12
+    (1 row)
 
 #### extract( part from datalink ) → text
 Extract datalink's URI part. Shortcut for `datalink.uri_get()`.
 
+    mydb=> select extract(host from dlvalue('http://www.example.org/docs/report.pdf'));
+         extract     
+    -----------------
+     www.example.org
+    (1 row)
+
 #### extract( part from uri ) → text
 Extract URI part. Shortcut for `datalink.uri_get()`.
+
+    mydb=> select extract('suffix' from 'http://www.example.org/docs/report.pdf'::uri);
+     extract 
+    ---------
+     .pdf
+    (1 row)
 
 [Datalink manual](README.md)
