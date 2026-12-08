@@ -324,7 +324,7 @@ sub restore {
     # them again, as the datalinker had them.
     $db = connect_db($dbname);
     my $rows = $db->selectall_arrayref(q{
-        select lf.path, lf.size, extract(epoch from lf.mtime)::bigint as mtime,
+        select lf.path, lf.size, floor(extract(epoch from lf.mtime))::bigint as mtime,
                o.write_access
           from datalink.dl_linked_files lf
           join datalink.link_control_options o using (lco)

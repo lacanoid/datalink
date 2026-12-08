@@ -526,9 +526,12 @@ CREATE OR REPLACE FUNCTION stat(file_path file_path,
    AS $function$
 ## use Date::Format;
 
+use Time::HiRes ();
 my ($filename) = @_;
 unless(-e $filename) { return undef; }
-my (@s) = lstat($filename);
+# with the fractions of a second of the times, so that versions written
+# within the same second still have an order (see revisions())
+my (@s) = Time::HiRes::lstat($filename);
 my $typs="?pc?d?b?-?l?s???"; # file types as shown by ls(1)
 return {
  'dev'=>$s[0],'inode'=>$s[1],
@@ -597,6 +600,33 @@ select d from (
 $$;
 revoke execute on function dl_postgres_dir from public;
 
+-- the first symbolic link in a path below its prefix, if any. The
+-- datalinker follows no symbolic links below a prefix (the prefix itself
+-- may be reached through some).
+create function dl_path_symlink(file_path)
+returns text
+language plperlu stable strict security definer
+as $$
+my ($path) = @_;
+my $q = spi_prepare(q{
+  select prefix::text from datalink.dl_prfx
+   where starts_with($1,prefix::text) and right(prefix,1) = '/'
+   order by length(prefix) desc limit 1 }, 'text');
+my $r = spi_exec_prepared($q,$path);
+spi_freeplan($q);
+return undef unless $r->{processed};
+my $p = $r->{rows}[0]{prefix};
+my $rest = substr($path,length($p));
+$p =~ s|/+$||;
+for my $c (split m|/|, $rest) {
+  next if $c eq '';
+  $p .= "/$c";
+  return $p if -l $p;
+}
+return undef;
+$$;
+revoke execute on function dl_path_symlink from public;
+
 create function dl_file_link(file_path file_path,
                              my_token dl_token,
                              my_cons "char",
@@ -634,6 +664,13 @@ begin
                     hint = 'run "dlfs add" to add prefixes';
    end if;
 -- end if;
+   if datalink.dl_path_symlink(file_path) is not null then
+        raise exception 'DATALINK EXCEPTION - referenced file not valid' 
+              using errcode = 'HW007',
+                    detail = format('"%s" is a symbolic link, in "%s"',
+                                    datalink.dl_path_symlink(file_path),file_path),
+                    hint = 'symbolic links are not followed below a prefix';
+   end if;
  fstat := row_to_json(datalink.stat(file_path||'#'||my_token))::jsonb;
  if fstat is null then
    fstat := row_to_json(datalink.stat(file_path))::jsonb;
@@ -646,15 +683,15 @@ begin
  end if;
  -- only regular files are linked (INTEGRITY ALL); a directory can be
  -- referenced with INTEGRITY SELECTIVE, which does not link
- if fstat->>'typ' is distinct from '-' then 
+ if fstat->>'typ' = 'd' then
       raise exception 'DATALINK EXCEPTION - referenced file not valid' 
             using errcode = 'HW007',
-                  detail = case when fstat->>'typ' = 'd'
-                           then format('"%s" is a directory: only regular files can be linked',file_path)
-                           else format('"%s" is not a regular file, but "%s"',file_path,fstat->>'typ')
-                           end,
-                  hint = case when fstat->>'typ' = 'd'
-                         then 'use INTEGRITY SELECTIVE to reference directories' end;
+                  detail = format('"%s" is a directory: only regular files can be linked',file_path),
+                  hint = 'use INTEGRITY SELECTIVE to reference directories';
+ elsif fstat->>'typ' is distinct from '-' then 
+      raise exception 'DATALINK EXCEPTION - referenced file not valid' 
+            using errcode = 'HW007',
+                  detail = format('"%s" is not a regular file, but "%s"',file_path,fstat->>'typ');
  end if;
  -- warn about setuid, setgid and sticky bits, which the datalinker does not restore
  if ((fstat->>'mode')::integer & 3584) <> 0 then

@@ -1,5 +1,10 @@
 Version 0.26
 ------------
+- test `linker` runs with a datalinker of its own (as root), and tests linking, unlinking, purging, versions and races
+- datalinker options `-d`, `-h`, `-p`, `-U` work, and one datalinker per database can run
+- fix: linking a symbolic link failed with "RAISE statement option cannot be null"
+- a symbolic link in the path of a file is refused when linking, in SQL already
+- `datalink.stat()` returns fractions of a second, so `revisions()` orders versions written within a second correctly
 - datalinker never touches files in the directories of postgres (data directory, `pg_wal`, tablespaces, home of `postgres`); linking them fails in SQL already (HW007), and `dlfs add` refuses them as prefixes
 - datalinker option `$opt_O` is now `owner_unlink` in `%config`; new option `owner_create` gives a committed permanent file created from the database to the OS user of the role which created it; never to root
 - fix: files made with `write_text()`, `dlreplacecontent()` and such, and linked in the same transaction, were purged after commit
