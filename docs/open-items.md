@@ -47,6 +47,10 @@ Robustness
   purge row is removed anyway. Proposal: report the failure, keep the row
   (ERROR for jobs, retry for the purge), without `-D` keep the row as well.
 - **Socket-based wait for notifications** in the datalinker. Deferred.
+- **Dropping a role with directory privileges** (`datalink.access`) is not
+  stopped, and leaves a numeric grantee in `dl_directory.diracl`. Later
+  changes to `datalink.access` for that directory then fail with "role does
+  not exist". A `pg_shdepend` entry, or a check in an event trigger, would help.
 
 Function
 --------

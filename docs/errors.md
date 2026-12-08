@@ -234,11 +234,12 @@ Files:
 - `REPLACE`, `RECOVER` - the new copy could not be put in place (RECOVERY NO and YES).
 - `NO RECOVERY` - recovery is disabled (`$opt_R`), the file was not replaced.
 - `CHATTR` - the immutable flag could not be read, set or cleared.
-- `BAD OWNER` - a file to be deleted is not owned by `postgres` (it was not made by the database
-  or linked with READ ACCESS DB), or a saved owner cannot be parsed.
+- `BAD OWNER` - a file to be purged is not owned by `postgres`, or a saved owner cannot be parsed.
 - `NO USER`, `NO GROUP` - the saved owner or group of a file no longer exists on the machine,
   so it is not restored *(logged only)*. `NO USER NAME`, `NO GROUP NAME` - when linking, the owner
   or group of a file has no name, so it will not be restored *(logged only)*.
+- `ROOT` - a file created from the database is not given to root, though a role has that name
+  (see `owner_create`, `owner_unlink`).
 - `NO DELETE` - deleting is disabled (`$opt_D`), or the file is not linked with ON UNLINK DELETE.
 - `CANT READ` - a file could not be read.
 - `SYSERR` - a command run by the datalinker failed.

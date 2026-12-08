@@ -1,5 +1,6 @@
 Version 0.26
 ------------
+- datalinker option `$opt_O` is now `owner_unlink` in `%config`; new option `owner_create` gives a committed permanent file created from the database to the OS user of the role which created it; never to root
 - fix: files made with `write_text()`, `dlreplacecontent()` and such, and linked in the same transaction, were purged after commit
 - datalinker never purges a file that is linked
 - much improved `uri_get/set` routines with more options and `extract`
