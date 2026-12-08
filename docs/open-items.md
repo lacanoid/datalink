@@ -8,10 +8,19 @@ Open items from the review of `datalink.sql`, `bin/pg_datalinker` and
 Security
 --------
 
-- **`datalink.stat()` is executable by everyone.** It runs as the database
-  server's OS user (plperlu), for any path, so any role can find out whether
-  a file exists anywhere, its size, owner and times. Restrict it (e.g. to
-  prefixes, or to SELECT privilege on the directory)?
+- **`datalink.stat()` is executable by everyone.** Paused. It runs as the
+  database server's OS user (plperlu), for any path, so any role can find
+  out whether a file exists anywhere, its size, owner and times. Revoking
+  EXECUTE from public would break functions which call it with the caller's
+  privileges: `dlurlpath()` and `fileexists()` (through `filepath()`),
+  `length(datalink)` and `getlength()`, `dlpreviouscopy(..., 0)` and
+  `revisions()`, and the view `datalink.usage`; these leak the same
+  information themselves. Linking (the table trigger), `dl_authorize()`,
+  `has_updated()` and `dl_file_new()` run as the extension owner and would
+  not be affected. Proposal: a check in `stat()` itself, returning NULL (as
+  for a missing file) for non-superusers when the path is not below a
+  prefix; it needs a SECURITY DEFINER helper, as `dl_prfx` is not readable
+  by public.
 - **Renaming directories breaks INTEGRITY ALL.** Linked files are immutable,
   but the directories they are in are not: their owner can rename or move a
   directory, and the linked files with it. A file system filter could refuse
@@ -20,14 +29,14 @@ Security
   (ON UNLINK DELETE, the purge) and replacing them (new versions). Now
   `pg_dlfuse` refuses a file which is not the one linked, and
   `pg_dlreconcile` reports it (REPLACED).
-- **Backups of directories.** Files are now backed up from the open file to
-  a new temporary name (`O_EXCL`), which is renamed when complete. A linked
-  directory with RECOVERY YES is still copied with `cp -a` by path (and
-  recursively), where a symlink put in place between the check and the copy
-  is followed, and an interrupted copy leaves a partial backup.
 - **FUSE shows directories outside prefixes.** On hold.
-- **Decision:** should read and write tokens be the same. (The `www-data`
-  group can read READ ACCESS DB files: decided, as it is.)
+- **Read and write tokens the same?** Paused. Against: read tokens are
+  handed out widely (URLs, web pages, browser history, server logs) and do
+  not expire by default, so anyone who can read a file could also replace
+  it; write tokens are one-time, expire, can be cancelled without affecting
+  readers, and each write has its own (the lost update checks rely on
+  that). For: one token less in URLs. (The `www-data` group can read READ
+  ACCESS DB files: decided, as it is.)
 - **macOS.** The purge cannot read the immutable flag, so it still tries to
   delete immutable files there, and logs the error.
 
@@ -35,10 +44,8 @@ Robustness
 ----------
 
 - **Failed deletes.** The result of `unlink()` is logged, but the job or the
-  purge row is removed anyway. Directories (ON UNLINK DELETE) fail with
-  "Is a directory". Proposal: report the failure, keep the row (ERROR for
-  jobs, retry for the purge), `rmdir` for directories, without `-D` keep the
-  row as well.
+  purge row is removed anyway. Proposal: report the failure, keep the row
+  (ERROR for jobs, retry for the purge), without `-D` keep the row as well.
 - **Socket-based wait for notifications** in the datalinker. Deferred.
 
 Function
@@ -141,8 +148,6 @@ restore mode (`datalink.restore = on`, superusers only, for `pg_restore`),
   a user who can write in such a directory could replace a subdirectory with
   one between the check and `rsync`. Restore with the datalinker's own path
   handling (resolve once, then use the open directory) instead?
-- **Linked directories**: `pg_dlbackup restore` records the new address
-  ({dev,inode}) of restored files only, not of directories.
 - **`dropdb` does not unlink.** There are no event triggers for dropping a
   database, so its files stay linked (immutable, owned by postgres).
 - **Physical backups and point in time recovery** (`pg_basebackup`, WAL

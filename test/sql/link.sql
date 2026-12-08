@@ -146,3 +146,11 @@ update efiles1 set file=dlpreviouscopy(file);
 update datalink.columns set integrity = 'ALL' where table_name = 'efiles1'; -- ok
 
 truncate efiles1;
+
+-- directories can be referenced with INTEGRITY SELECTIVE, but not linked
+create table dir_links ( link datalink(1) );
+insert into dir_links values (dlvalue('/var/www/datalink/installcheck/')); -- ok
+create table dir_links2 ( link datalink(2) );
+insert into dir_links2 values (dlvalue('/var/www/datalink/installcheck/')); -- err, a directory
+drop table dir_links;
+drop table dir_links2;

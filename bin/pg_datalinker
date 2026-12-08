@@ -64,7 +64,6 @@ our %config = (
     group => 'www-data',
     owner => 'postgres',
     db_mode => '0440',   # for READ ACCESS DB files
-    dir_mode => '0550',  # for READ ACCESS DB directories, which must stay searchable
     prefix_file => "/etc/postgresql-common/pg_datalinker.prefix",
     prefix => ["/var/www/datalink/"],
     disable_locks => 0,  # do not use advisory locks (support for datalink.commit())
@@ -774,6 +773,11 @@ sub file_link {
     my $have = 0;      # have base file
     my $f = path_open($path);
     unless($f) { log_err($path_error,"Bad path '$path'"); return undef; }
+    # only regular files are linked (also checked in dl_file_link())
+    if($f->{fh} && !file_is_reg($f)) {
+        log_err('DIRECTORY',"'$path' is a directory: only regular files are linked");
+        return undef;
+    }
     return undef unless file_hardlinks_ok($path,$opt);
     $have = 1 if $f->{fh};
     my $r;
@@ -849,9 +853,7 @@ sub file_read_access_db {
         if(defined($config{group})) { file_chown($path,$config{owner}.':'.$config{group}); } 
         else { file_chown($path,$config{owner}); }
     }
-    my $s = file_stat($path);
-    my $mode = ($s && $s->{typ} eq 'd') ? $config{dir_mode} : $config{db_mode};
-    if(defined($mode)) { file_chmod($path,$mode); }
+    if(defined($config{db_mode})) { file_chmod($path,$config{db_mode}); }
 }
 
 sub file_restore {
@@ -974,12 +976,7 @@ sub file_backup {
         log_msg('BACKUP',$path_backup);
         my $f = path_open($path);
         unless($f && $f->{fh}) { log_err($f ? 'NO FILE' : $path_error,"Cannot backup '$path'"); return; }
-        unless(file_is_reg($f)) {
-            # directories
-            if(-e $path_backup) { log_err("COPY EXISTS","File exists:$path_backup"); }
-            else { sys("cp","-a",$path,$path_backup); }
-            return;
-        }
+        unless(file_is_reg($f)) { log_err('DIRECTORY',"Cannot backup '$path': not a regular file"); return; }
         file_copy($f,path_backup($f->{name},$opt->{token}),$path_backup);
     }
 }

@@ -60,7 +60,7 @@ appended, for example `/dir1/dir2/file.ext#ae3cc23d-7a87-419a-b2f8-e6dc9d682d33`
 
   File owner is set to the user `postgres`, making a file effectively owned by the postgres server process.
   File group is set to `www-data`, making the file readable to the apache web server.
-  File mode is set to 0440 (0550 for directories, which must stay searchable), making the file
+  File mode is set to 0440, making the file
   unreadable by normal users.
   The previous owner and mode are stored in the `datalink.dl_linked_files` table.
 
@@ -117,7 +117,7 @@ to be misled into changing other files:
   file or directory while the datalinker works on it. Each path is resolved once, and then
   the open file, or the name in the checked directory, is used.
   A symbolic link as a linked file, or in its path, is an error (SYMLINK).
-* Only regular files and directories are handled.
+* Only regular files are linked (not directories, which can be referenced with INTEGRITY SELECTIVE).
 * If hard links are not protected by the system (`fs.protected_hardlinks` is not 1, see
   [Security](security.md)), anyone can make a hard link to a file of someone else, such as
   `/etc/shadow`. The datalinker then warns at startup, and does not link files which have hard links

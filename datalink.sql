@@ -618,12 +618,17 @@ begin
             using errcode = 'HW007',
                   detail = format('stat failed for "%s"',file_path);
  end if;
- -- check for allowed file types
- if fstat->>'typ' not in ('-','d') then 
+ -- only regular files are linked (INTEGRITY ALL); a directory can be
+ -- referenced with INTEGRITY SELECTIVE, which does not link
+ if fstat->>'typ' is distinct from '-' then 
       raise exception 'DATALINK EXCEPTION - referenced file not valid' 
             using errcode = 'HW007',
-                  detail = format('file "%s" is neither file nor directory, but "%s"',
-                                  file_path,fstat->>'typ');
+                  detail = case when fstat->>'typ' = 'd'
+                           then format('"%s" is a directory: only regular files can be linked',file_path)
+                           else format('"%s" is not a regular file, but "%s"',file_path,fstat->>'typ')
+                           end,
+                  hint = case when fstat->>'typ' = 'd'
+                         then 'use INTEGRITY SELECTIVE to reference directories' end;
  end if;
  -- warn about setuid, setgid and sticky bits, which the datalinker does not restore
  if ((fstat->>'mode')::integer & 3584) <> 0 then
@@ -3230,7 +3235,7 @@ begin
   if tg_relid = 'datalink.dl_directory'::regclass then
     new.dirpath := trim(trailing '/' from new.dirpath) || '/';
     if not datalink.has_valid_prefix(new.dirpath) then 
-        raise warning 'DATALINK EXCEPTION - referenced file not valid' 
+        raise warning 'DATALINK WARNING - directory not below a prefix' 
         using errcode = 'HW007',
                detail = format('unknown path prefix for %s',new.dirpath),
                  hint = 'run "dlfs add" to add prefixes';
