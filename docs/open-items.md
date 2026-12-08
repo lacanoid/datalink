@@ -78,6 +78,10 @@ PgConf Asia 2019 talk) and other implementations:
   darold has `dl_keep_max_copies`. Backups could also be kept as long as a
   retained database backup may need them (retention tied to the database's
   point in time recovery window). Either would keep disks from filling up.
+  Proposal: the number of versions to keep (NULL = unlimited) is copied into
+  `dl_linked_files` when a file is linked, from the first of: the column
+  (`attfdwoptions`, not dumped by `pg_dump` for tables), the directory
+  (`diroptions`, e.g. `keep=5`, or a new column), a GUC (`datalink.keep`).
 - **Backups on the same file system.** Our backups are next to the files
   (`path#token`), so a lost disk loses both. An optional archive directory
   (on another file system) or archive command?

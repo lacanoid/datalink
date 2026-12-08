@@ -11,7 +11,7 @@ Some ways to build on it:
 Domains on datalink work like datalink columns, and can carry link control options as a type
 modifier and constraints of their own:
 
-    mydb=# create domain pdf_link as datalink check (dlurlpathonly(value) ~ '\.pdf$');
+    mydb=# create domain pdf_link as datalink check (extract('suffix' from value) = '.pdf');
     mydb=# create table reports (id int, doc pdf_link);
     mydb=# insert into reports values (1, dlvalue('http://www.example.org/report.txt'));
     ERROR:  value for domain pdf_link violates check constraint "pdf_link_check"
