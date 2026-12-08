@@ -457,6 +457,9 @@ static const struct fuse_operations dl_oper = {
  *  - anyone else is refused, as the files could not be accessed with
  *    the right permissions.
  */
+extern char **environ;
+static char *empty_environment[] = { NULL };
+
 static int run_as_user(const char *name) {
 	struct passwd *pw = getpwnam(name);
 	if (!pw) {
@@ -504,10 +507,18 @@ static int run_as_user(const char *name) {
 		return -1;
 	}
 
-	/* let libpq find ~/.pg_service.conf of RUN_USER */
-	setenv("HOME", pw->pw_dir, 1);
-	setenv("USER", pw->pw_name, 1);
-	setenv("LOGNAME", pw->pw_name, 1);
+	/* Start from an empty environment: when installed setuid, the caller
+	   must not choose the database, as libpq takes the host, port, service
+	   file, options and more from it (PGHOST, PGSERVICEFILE, PGSYSCONFDIR,
+	   PGOPTIONS...). Then let libpq find ~/.pg_service.conf of RUN_USER. */
+	environ = empty_environment;
+	if (setenv("PATH", "/usr/bin:/bin", 1) == -1 ||
+	    setenv("HOME", pw->pw_dir, 1) == -1 ||
+	    setenv("USER", pw->pw_name, 1) == -1 ||
+	    setenv("LOGNAME", pw->pw_name, 1) == -1) {
+		fprintf(stderr, "pg_dlfuse: cannot set up environment\n");
+		return -1;
+	}
 	return 0;
 }
 

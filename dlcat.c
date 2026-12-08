@@ -8,6 +8,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/wait.h>
+#include <pwd.h>
 #include <libpq-fe.h>
 
 char *conninfo = "service=pg_datalink application_name=dlcat";
@@ -32,9 +33,35 @@ static int drop_privileges(void) {
 }
 
 
+/*
+ * The caller must not choose the database: libpq takes the host, port,
+ * service file, options and more from the environment (PGHOST,
+ * PGSERVICEFILE, PGSYSCONFDIR, PGOPTIONS, HOME for ~/.pg_service.conf...).
+ * A database of the caller's own could authorize any path, which would then
+ * be read as postgres. So start from an empty environment.
+ */
+extern char **environ;
+static char *empty_environment[] = { NULL };
+
+static int clean_environment(void) {
+    struct passwd *pw = getpwuid(geteuid());
+    if (!pw) return -1;
+    environ = empty_environment;
+    if (setenv("PATH", "/usr/bin:/bin", 1) == -1 ||
+        setenv("HOME", pw->pw_dir, 1) == -1 ||
+        setenv("USER", pw->pw_name, 1) == -1 ||
+        setenv("LOGNAME", pw->pw_name, 1) == -1) return -1;
+    return 0;
+}
+
 int main(int argc, char **argv) {
     PGresult *res;
     const char *paramValues[1];
+
+    if (clean_environment() == -1) {
+        fprintf(stderr, "dlcat: cannot set up environment\n");
+        exit(1);
+    }
 
     // Connect to the database
     // conninfo is a string of keywords and values separated by spaces.

@@ -63,6 +63,8 @@ Version 0.26
 - `DLNEWCOPY()` and `DLPREVIOUSCOPY()` with a write token work for normal users (`dl_file_done()` is SECURITY DEFINER)
 - `has_file_privilege()` and `has_web_privilege()` check whether the given role is a superuser, not the session
 - `dlcat` (setuid postgres) reads files without a read token with the caller's own privileges. Before, any local user could read any file readable by postgres with it, such as the database files
+- `dlcat` and `pg_dlfuse` (both installed setuid postgres) start from an empty environment. Before, a local user could make them connect to a database of their own (`PGHOST`, `PGSERVICEFILE`, ...) whose `dl_authorize()` allows any path, and so read any file readable by postgres
+- `dlfs save` writes `/etc/postgresql-common/dl_directory` itself, no longer through `/tmp`, where another user could have changed the directory privileges it holds
 - view `datalink.updates_in_progress` lists write tokens which are not finished (a role sees its own, superusers all), and function `datalink.cancel_update(path [, token])` cancels them, so that the datalinker deletes their new copies
 
 Version 0.25

@@ -120,6 +120,8 @@ The [Datalink File Filter](dlff.md) programs authorize each access with `datalin
   which have no other hard links.
 - `dlcat` is installed setuid and setgid `postgres`, so that it can read READ ACCESS DB files
   given a valid read token. Other files are read with the caller's own privileges.
+- `dlcat` and `pg_dlfuse` ignore the caller's environment, so that the caller cannot make them
+  connect to another database (with `PGHOST`, `PGSERVICEFILE` and such) which would authorize anything.
 - The Apache module serves files below `/var/www/datalink`, those linked with READ ACCESS DB
   only with a valid read token.
 
