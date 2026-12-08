@@ -71,6 +71,9 @@ Writing works with paths made by `DLURLPATHWRITE()`, which contain a *write toke
 - When the file is opened for writing, its write permissions are removed, so that it cannot be
   opened for writing again by other means.
 - Only regular files with no other hard links are written. `O_TRUNC` is applied only after that check.
+- The file must be closed again before the new copy is linked with `DLNEWCOPY()` (or backed out
+  with `DLPREVIOUSCOPY()`), otherwise these fail (HW310). An open file could still be written after
+  it has been linked and made immutable, as the immutable flag is only checked when a file is opened.
 - A write token with a time to live must be used before it expires. Once in use, it stays valid
   until `DLNEWCOPY()` or `DLPREVIOUSCOPY()`. Unfinished write tokens are listed in
   `datalink.updates_in_progress`.

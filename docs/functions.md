@@ -336,7 +336,7 @@ since it was read. Further, depending on the column's write access:
 
 Write tokens which are not finished are listed in the view `datalink.updates_in_progress`
 (a role sees its own, a superuser all of them), with the file `path`, the `owner` (the role which
-called `dlurlpathwrite()`), the `state` (`UNUSED`, `IN USE`, `EXPIRED`, and `ENDED` or `ABORTED`
+called `dlurlpathwrite()`), the `state` (`UNUSED`, `IN USE` (open for writing through `/dlfs`), `WRITTEN` (written and closed again), `EXPIRED`, and `ENDED` or `ABORTED`
 for ones of a transaction which has ended, which the datalinker purges), `expires`, the `token`
 and the `write_path`.
 A write token which will not be finished, for example because the application writing the file

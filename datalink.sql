@@ -618,12 +618,17 @@ begin
             using errcode = 'HW007',
                   detail = format('stat failed for "%s"',file_path);
  end if;
- -- check for allowed file types
- if fstat->>'typ' not in ('-','d') then 
+ -- only regular files are linked (INTEGRITY ALL); a directory can be
+ -- referenced with INTEGRITY SELECTIVE, which does not link
+ if fstat->>'typ' is distinct from '-' then 
       raise exception 'DATALINK EXCEPTION - referenced file not valid' 
             using errcode = 'HW007',
-                  detail = format('file "%s" is neither file nor directory, but "%s"',
-                                  file_path,fstat->>'typ');
+                  detail = case when fstat->>'typ' = 'd'
+                           then format('"%s" is a directory: only regular files can be linked',file_path)
+                           else format('"%s" is not a regular file, but "%s"',file_path,fstat->>'typ')
+                           end,
+                  hint = case when fstat->>'typ' = 'd'
+                         then 'use INTEGRITY SELECTIVE to reference directories' end;
  end if;
  -- warn about setuid, setgid and sticky bits, which the datalinker does not restore
  if ((fstat->>'mode')::integer & 3584) <> 0 then
@@ -3230,7 +3235,7 @@ begin
   if tg_relid = 'datalink.dl_directory'::regclass then
     new.dirpath := trim(trailing '/' from new.dirpath) || '/';
     if not datalink.has_valid_prefix(new.dirpath) then 
-        raise warning 'DATALINK EXCEPTION - referenced file not valid' 
+        raise warning 'DATALINK WARNING - directory not below a prefix' 
         using errcode = 'HW007',
                detail = format('unknown path prefix for %s',new.dirpath),
                  hint = 'run "dlfs add" to add prefixes';
@@ -3706,6 +3711,9 @@ create table dl_new_files (
    v = vacuum, to be deleted
    */
   ops char[] default '{}',
+  /* ops values:
+   c = closed: written through /dlfs, and the file closed again
+   */
   oldlink datalink,
   options jsonb,
   token dl_token unique
@@ -3787,6 +3795,16 @@ BEGIN
    -- (opened for write) until it is finished here
    -- the file now belongs to this transaction: the purge leaves it alone
    -- until the link job of this transaction has moved it into place
+   -- a file opened for write through /dlfs must have been closed again:
+   -- a file descriptor still open could write after the file is linked
+   -- and made immutable (Linux checks the flag only when opening)
+   if exists (select 1 from datalink.dl_new_files
+               where token = t and kind = 'f' and not 'c' = any(ops)) then
+     raise exception 'DATALINK EXCEPTION - file is still open for writing'
+     using errcode = 'HW310',
+            detail = 'the new version of the file is still open for writing through /dlfs',
+              hint = 'close the file first';
+   end if;
    update datalink.dl_new_files
       set kind='t', txid=pg_current_xact_id()
     where token = t
@@ -3823,6 +3841,33 @@ $$
 set search_path=pg_catalog,pg_temp;
 
 --------------------------------------------------------------- ---------------
+-- pg_dlfuse: a file opened for write with a write token has been closed
+-- again. Not for public: a writer who could call it could keep the file
+-- open, and write to it after it has been linked.
+create or replace function dl_file_closed(file_path)
+returns file_path language plpgsql strict as $$
+declare
+  m text[];
+  r record;
+begin
+  m := regexp_matches($1,
+    '^(.*/)(([[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12})[,;_:@~])?(.*)$',
+    'i');
+  if m[3] is null then return null; end if;
+  update datalink.dl_new_files
+     set ops = array_append(ops,'c')
+   where token = m[3]::datalink.dl_token and kind = 'f'
+     and not 'c' = any(ops)
+  returning path into r;
+  return r.path;
+end
+$$
+set search_path=pg_catalog,pg_temp;
+revoke execute on function dl_file_closed(file_path) from public;
+comment on function dl_file_closed(file_path)
+     is 'pg_dlfuse: a file opened for write with a write token has been closed';
+
+--------------------------------------------------------------- ---------------
 -- write tokens made with DLURLPATHWRITE() which are not finished
 create view updates_in_progress as
 select regexp_replace(nf.path,'#[^#/]*$','')::datalink.file_path as path,
@@ -3830,7 +3875,7 @@ select regexp_replace(nf.path,'#[^#/]*$','')::datalink.file_path as path,
        case when pg_xact_status(nf.txid) = 'aborted' then 'ABORTED'
             when nf.kind = 'f' and (nf.expires is not null
                                     or pg_xact_status(nf.txid) = 'in progress')
-            then 'IN USE'
+            then case when 'c' = any(nf.ops) then 'WRITTEN' else 'IN USE' end
             when pg_xact_status(nf.txid) = 'in progress' then 'UNUSED'
             when nf.expires is null then 'ENDED'
             when nf.expires <= now() then 'EXPIRED'

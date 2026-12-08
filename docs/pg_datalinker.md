@@ -60,7 +60,7 @@ appended, for example `/dir1/dir2/file.ext#ae3cc23d-7a87-419a-b2f8-e6dc9d682d33`
 
   File owner is set to the user `postgres`, making a file effectively owned by the postgres server process.
   File group is set to `www-data`, making the file readable to the apache web server.
-  File mode is set to 0440 (0550 for directories, which must stay searchable), making the file
+  File mode is set to 0440, making the file
   unreadable by normal users.
   The previous owner and mode are stored in the `datalink.dl_linked_files` table.
 
@@ -117,7 +117,7 @@ to be misled into changing other files:
   file or directory while the datalinker works on it. Each path is resolved once, and then
   the open file, or the name in the checked directory, is used.
   A symbolic link as a linked file, or in its path, is an error (SYMLINK).
-* Only regular files and directories are handled.
+* Only regular files are linked (not directories, which can be referenced with INTEGRITY SELECTIVE).
 * If hard links are not protected by the system (`fs.protected_hardlinks` is not 1, see
   [Security](security.md)), anyone can make a hard link to a file of someone else, such as
   `/etc/shadow`. The datalinker then warns at startup, and does not link files which have hard links
@@ -152,6 +152,12 @@ These settings are on, and are set at the top of the program:
   linux and elsewhere, where database user is same as OS user.
 - `$opt_r`: after a fatal error, wait this many seconds (10) and restart.
 
+Stopping
+--------
+
+On SIGTERM (as sent by `dlfs stop` and `systemctl stop`), SIGINT or SIGQUIT the datalinker finishes
+the job at hand, releases its locks, logs `END` and exits.
+
 Logging
 -------
 
@@ -161,13 +167,13 @@ Each message is a line `WHAT:data`. Always logged are:
 - `LINK`, `RELINK`, `UNLINK` - with time, table owner, link control options and path
 - `RETRY` - a link interrupted earlier is done again
 - `BACKUP` - a backup copy is made
-- `PURGE` - a file from postgres is purged (kind and state of its transaction, path)
+- `PURGE` - how many files from postgres were purged (deleted) and kept, after each purge
 - `WARNING:...` and `ERROR:...` (see [Errors](errors.md#user-content-datalinker-errors))
 
 With `-v`, each step is logged as well: `CHOWN`, `CHMOD`, `CHATTR`, `DELETE`, `REPLACE`, `RECOVER`,
-`KEEP` (a file not purged), `SYS` (a command run), and stack traces with some errors.
+`PURGE` and `KEEP` for each file purged or kept, `SYS` (a command run), and stack traces with some errors.
 
-Tokens give access to files, so they are masked in the log (all but the first 4 hex digits),
+Tokens give access to files, so they are masked in the log (only the first 4 hex digits are shown, followed by `...`),
 also in the output of commands and in warnings. Only the trace output (`-t`) is not masked.
 
 [Datalink manual](README.md)

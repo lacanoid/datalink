@@ -82,7 +82,9 @@ To build and install this module:
     make install
     make install installcheck
 
-or selecting a specific PostgreSQL installation:
+The test `network` needs network access (DNS and the web); without it, it fails.
+
+Or selecting a specific PostgreSQL installation:
 
     make PG_CONFIG=/some/where/bin/pg_config
     make PG_CONFIG=/some/where/bin/pg_config install

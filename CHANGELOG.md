@@ -82,7 +82,16 @@ Version 0.26
 - `dlurlpathwrite()` with WRITE ACCESS TOKEN: several writes of a file can be in progress, the first to update the datalink wins (the others fail, HW004, as their old token is not the current one). With WRITE ACCESS ADMIN, which allows any update, only one write can be in progress (HW308), as before
 - backing out a write token with `DLPREVIOUSCOPY()` works with WRITE ACCESS TOKEN (the old token was missing), and only while the datalink is current
 - the unlinks of `TRUNCATE`, `modlco()` and dropped tables and columns are done in path order
-- the datalinker's log file (`-l`) is made readable by root only (0600, owned by root); a symbolic link or a file with other hard links is refused, as `/var/log/postgresql` is writable by `postgres`
+- masked tokens in the datalinker's log show the first 4 hex digits followed by `...`
+- the datalinker logs each purged and kept file only with `-v`, and otherwise how many files it purged and kept (`PURGE`)
+- the datalinker stops gracefully on SIGTERM, SIGINT and SIGQUIT: it finishes the job at hand, releases its locks, logs `END` and exits
+- a file opened for writing through `/dlfs` must be closed again before its new version is linked (HW310); `pg_dlfuse` records closing with `datalink.dl_file_closed()` (in `dl_new_files.ops`, not executable by public). `updates_in_progress` shows such files as `WRITTEN`
+- `dlfs`: other users than root see and can use only the commands which do not need root; `del` asks before removing a prefix with linked files below it (`-f` does not ask)
+- the tests which need network access are in the new test `network`
+- directories can no longer be linked (INTEGRITY ALL), only referenced with INTEGRITY SELECTIVE: `dl_file_link()` and the datalinker refuse them. The datalinker's `dir_mode` and its copying of directories (`cp -a`) are gone
+- the warning about a `datalink.directory` entry not below a prefix is now `DATALINK WARNING - directory not below a prefix`
+- `docs/errors.md` describes all errors and warnings
+- - the datalinker's log file (`-l`) is made readable by root only (0600, owned by root); a symbolic link or a file with other hard links is refused, as `/var/log/postgresql` is writable by `postgres`
 - all programs (`dlfs`, `pg_dlbackup`, `pg_dlreconcile`, `pg_dlfuse`, `dlcat`) carry the same version as `pg_datalinker`
 - view `datalink.updates_in_progress` lists write tokens which are not finished (a role sees its own, superusers all), and function `datalink.cancel_update(path [, token])` cancels them, so that the datalinker deletes their new copies
 

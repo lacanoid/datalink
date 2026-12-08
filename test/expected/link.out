@@ -103,8 +103,8 @@ select state,regclass,attname,path
 drop table sample_datalinks5;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
 truncate sample_datalinks4;
-NOTICE:  DATALINK UNLINK:/var/www/datalink/test3.txt
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
+NOTICE:  DATALINK UNLINK:/var/www/datalink/test3.txt
 insert into sample_datalinks4 (link)
 select link
   from sample_datalinks3
@@ -115,8 +115,8 @@ NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/utf8.txt
 alter table sample_datalinks4
  drop column link;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
-NOTICE:  DATALINK UNLINK:/var/www/datalink/test3.txt
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
+NOTICE:  DATALINK UNLINK:/var/www/datalink/test3.txt
 truncate sample_datalinks4;
 alter table sample_datalinks4
  add column link datalink;
@@ -204,8 +204,8 @@ select path,state,read_access,write_access,recovery,on_unlink,regclass,attname,e
 
 alter table sample_datalinks4 drop column link4;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
-NOTICE:  DATALINK UNLINK:/var/www/datalink/test3.txt
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
+NOTICE:  DATALINK UNLINK:/var/www/datalink/test3.txt
 NOTICE:  DATALINK DDL:TRIGGER on public.sample_datalinks4
 create table my_table(link datalink);
 update datalink.columns set integrity='SELECTIVE' where table_name='my_table';
@@ -248,7 +248,7 @@ PATH:  /var/www/datalink/installcheck/test4.txt
 ROLE:  root
 DETAIL:  delete permission for table owner is required on directory
 HINT:  add appropriate entry in table datalink.access
-CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 66 at RAISE
+CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 71 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
 PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 78 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 99 at assignment
@@ -291,17 +291,6 @@ truncate my_table4;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
 insert into efiles1 values (dlvalue('/var/www/datalink/installcheck/test1.txt'));
 insert into efiles1 values (dlvalue('/var/www/datalink/installcheck/test4.txt'));
-update datalink.columns set integrity = 'ALL' where table_name = 'efiles1'; -- err not local
-WARNING:  DATALINK WARNING - datalinker recommended
-DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
-ERROR:  DATALINK EXCEPTION - invalid datalink construction
-DETAIL:  column public.efiles1.file contains datalinks which reference non local files
-HINT:  make sure you are using a file: URL scheme
-CONTEXT:  PL/pgSQL function datalink.modlco(regclass,name,datalink.dl_lco) line 98 at RAISE
-SQL statement "SELECT datalink.modlco(regclass(old.table_name),old.column_name,my_lco)"
-PL/pgSQL function dl_trigger_columns() line 28 at PERFORM
-delete from efiles1 where not datalink.is_local(file);
 update datalink.columns set integrity = 'ALL' where table_name = 'efiles1'; -- err no token
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
@@ -322,3 +311,19 @@ NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test4.txt
 truncate efiles1;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test4.txt
+-- directories can be referenced with INTEGRITY SELECTIVE, but not linked
+create table dir_links ( link datalink(1) );
+NOTICE:  DATALINK DDL:TRIGGER on public.dir_links
+insert into dir_links values (dlvalue('/var/www/datalink/installcheck/')); -- ok
+create table dir_links2 ( link datalink(2) );
+NOTICE:  DATALINK DDL:TRIGGER on public.dir_links2
+insert into dir_links2 values (dlvalue('/var/www/datalink/installcheck/')); -- err, a directory
+ERROR:  DATALINK EXCEPTION - referenced file not valid
+DETAIL:  "/var/www/datalink/installcheck/" is a directory: only regular files can be linked
+HINT:  use INTEGRITY SELECTIVE to reference directories
+CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 37 at RAISE
+SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
+PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 78 at PERFORM
+PL/pgSQL function datalink.dl_trigger_table() line 99 at assignment
+drop table dir_links;
+drop table dir_links2;

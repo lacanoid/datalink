@@ -64,19 +64,27 @@ our %config = (
     group => 'www-data',
     owner => 'postgres',
     db_mode => '0440',   # for READ ACCESS DB files
-    dir_mode => '0550',  # for READ ACCESS DB directories, which must stay searchable
     prefix_file => "/etc/postgresql-common/pg_datalinker.prefix",
     prefix => ["/var/www/datalink/"],
     disable_locks => 0,  # do not use advisory locks (support for datalink.commit())
     disable_purge => 0   # do not process dl_new_files (purge temporary and files from aborted transactions)
 );
 
+our $dbh;
+our $dbmeta = {};
+our %q;
+our @err;
+our $path_error;  # code telling why the last path_valid() call failed
+our $stop;        # the signal which asked us to stop, see main()
+
+$|=1;
+
 my ($operation)=@ARGV;
 if($operation eq 'init') { config_init(); exit; }
 config_load();
 if($operation eq 'list') { config_list(); exit; }
 
-if($operation eq 'run') { main(); exit; }
+if($operation eq 'run') { main(); exit 0; }
 
 print STDERR qq{Usage: $0 <command> [arguments...]
 Commands:
@@ -86,16 +94,6 @@ Commands:
 
 exit 1;
 
-
-#---------------------------------------
-
-our $dbh;
-our $dbmeta = {};
-our %q;
-our @err;
-our $path_error;  # code telling why the last path_valid() call failed
-
-$|=1;
 
 #---------------------------------------
 
@@ -122,6 +120,9 @@ sub main() {
         open STDERR, ">&STDOUT"   or die "$0: dup: $!";
 	STDERR->autoflush(1);
     }
+    # SIGTERM (dlfs stop, systemctl stop), SIGINT and SIGQUIT: finish the
+    # job at hand, then stop (see the checks of $stop below)
+    $SIG{TERM} = $SIG{INT} = $SIG{QUIT} = sub { $stop = $_[0]; };
     my $ready;
     # warnings, e.g. DBI errors, can contain tokens as well
     $SIG{__WARN__} = sub { print STDERR anon($_[0]); };
@@ -137,6 +138,7 @@ sub main() {
                 log_err("Database not available\nHINT:run dlfs bind");
             }
             sleep $opt_r;
+            if($stop) { log_msg('END',"SIG$stop"); exit 0; }
             $ready=-1;
         }
     }
@@ -160,6 +162,7 @@ sub main() {
                 log_err("Datalink extension is not installed!\nHINT:create extension datalink");
             }
             sleep $opt_r;
+            if($stop) { log_msg('END',"SIG$stop"); exit 0; }
             $ready=-1;
         }
     }
@@ -252,12 +255,12 @@ sub main() {
     #---------------------------------------
 
     unless($config{disable_locks}) { $dbh->do("select pg_advisory_lock($lockid)"); }
-    while(1) {
+    while(!$stop) {
         log_debug('READY');
         config_observe();
         my $sleepy = 0;
 	    my $cl = 0; my $cu = 0; # link/unlink counters
-        while(!$sleepy) {
+        while(!$sleepy && !$stop) {
             my $rv = queryOrDie('jobs_get');
             $sleepy = $rv<=0;
             if(!$sleepy) {
@@ -350,7 +353,7 @@ sub main() {
             } # if not sleepy
         } # while not sleepy
 
-        unless($config{disable_purge}) { purge_files(); }
+        unless($config{disable_purge} || $stop) { purge_files(); }
 
         unless($config{disable_locks}) { # this is to make datalink.commit() work
             # End of a round: hold lock 2 instead of lock 1 until the next
@@ -367,7 +370,7 @@ sub main() {
         if($sleepy) {
 	    $dbh->commit();
             log_debug('IDLE');
-            for(my $i=0;$i<$opt_n;$i++) {
+            for(my $i=0;$i<$opt_n && !$stop;$i++) {
                 while(my $not = $dbh->pg_notifies) {
                     log_debug('NOTIFY',$not);
                     $sleepy = 0;
@@ -388,9 +391,13 @@ sub main() {
 	$dbh->commit();
     } # forever loop
 
-    unless($config{disable_locks}) { $dbh->do("select pg_advisory_unlock($lockid)"); }
+    # stopped by a signal: whichever of the two locks we hold
+    unless($config{disable_locks}) { $dbh->do("select pg_advisory_unlock_all()"); }
+    $dbh->commit();
+    $_->finish for values %q;
+    $dbh->disconnect();
 
-    log_msg('END');
+    log_msg('END',"SIG$stop");
 }
 
 ########################################
@@ -398,13 +405,13 @@ sub main() {
 # 1. delete files created in aborted transactions
 
 sub purge_files {
-    my $dn = 0;
-    my $di = 0;
+    my $purged = 0;   # files deleted
+    my $kept = 0;     # files kept
     if($opt_E) { $dbh->do("call datalink.dl_vacuum()"); }
     my $rv = queryOrDie('purge_get');
     while(my $data = $q{purge_get}->fetchrow_hashref) {
+        last if $stop;
 	my $path = $data->{path}; 
-	$dn++;
         if(path_valid($path)) {
             my $state = $data->{state};
             my $kind = $data->{kind};
@@ -418,21 +425,25 @@ sub purge_files {
                 # a hard link to the linked file (see file_backup_recover).
                 if($data->{recovery_copy}) {
                     log_info('KEEP',"$kind,$state,$path: recovery copy of linked file");
+                    $kept++;
                 }
                 elsif(file_is_immutable($f)) {
                     log_info('KEEP',"$kind,$state,$path");
+                    $kept++;
                 }
                 elsif($stat->{owner} eq $config{owner}) {
-                    log_msg('PURGE',"$kind,$state,$path");
                     if($state eq 'aborted' || ($state eq 'committed' && $kind=~/[tvef]/)) {
-			file_delete($path); $di++;
-		    }
+                        log_info('PURGE',"$kind,$state,$path");
+                        file_delete($path); $purged++;
+                    } else {
+                        # a persistent file of a committed transaction
+                        log_info('KEEP',"$kind,$state,$path");
+                        $kept++;
+                    }
                 } else {
 		    log_err("BAD OWNER","File '$path' is not owned by '$config{owner}'.");
 		    if($opt_v) { log_stack(); }
                 }
-            } else { 
-                # log_err("FILE DOES NOT EXISTS","File '$path' does not exist.");
             }
         } else {
             log_err($path_error,"Bad path '$path', not purged");
@@ -440,7 +451,9 @@ sub purge_files {
         queryOrDie('purge_delete',$path);
 	$dbh->commit();
     }
+    $q{purge_get}->finish;
     path_close();
+    if($purged || $kept) { log_msg('PURGE',"$purged deleted, $kept kept"); }
 }
 
 ########################################
@@ -760,6 +773,11 @@ sub file_link {
     my $have = 0;      # have base file
     my $f = path_open($path);
     unless($f) { log_err($path_error,"Bad path '$path'"); return undef; }
+    # only regular files are linked (also checked in dl_file_link())
+    if($f->{fh} && !file_is_reg($f)) {
+        log_err('DIRECTORY',"'$path' is a directory: only regular files are linked");
+        return undef;
+    }
     return undef unless file_hardlinks_ok($path,$opt);
     $have = 1 if $f->{fh};
     my $r;
@@ -806,7 +824,6 @@ sub file_unlink {
         file_unblock($path,$opt);
     }
     if($opt->{on_unlink} eq 'DELETE') {
-#    if($opt->{info} && $opt->{info}{del}) {
         file_unlink_delete($path,$opt);
     }
     my $f = path_open($path);
@@ -836,9 +853,7 @@ sub file_read_access_db {
         if(defined($config{group})) { file_chown($path,$config{owner}.':'.$config{group}); } 
         else { file_chown($path,$config{owner}); }
     }
-    my $s = file_stat($path);
-    my $mode = ($s && $s->{typ} eq 'd') ? $config{dir_mode} : $config{db_mode};
-    if(defined($mode)) { file_chmod($path,$mode); }
+    if(defined($config{db_mode})) { file_chmod($path,$config{db_mode}); }
 }
 
 sub file_restore {
@@ -961,12 +976,7 @@ sub file_backup {
         log_msg('BACKUP',$path_backup);
         my $f = path_open($path);
         unless($f && $f->{fh}) { log_err($f ? 'NO FILE' : $path_error,"Cannot backup '$path'"); return; }
-        unless(file_is_reg($f)) {
-            # directories
-            if(-e $path_backup) { log_err("COPY EXISTS","File exists:$path_backup"); }
-            else { sys("cp","-a",$path,$path_backup); }
-            return;
-        }
+        unless(file_is_reg($f)) { log_err('DIRECTORY',"Cannot backup '$path': not a regular file"); return; }
         file_copy($f,path_backup($f->{name},$opt->{token}),$path_backup);
     }
 }
@@ -1181,7 +1191,7 @@ sub log_stack {
 sub anon {
     my ($s)=@_;
     return $s unless defined($s);
-    $s =~ s/\b([[:xdigit:]]{4})[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}\b/$1****-****-****-****-************/g;
+    $s =~ s/\b([[:xdigit:]]{4})[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}\b/$1.../g;
     return $s;
 }
 
@@ -1227,7 +1237,7 @@ sub log_fatal {
     if($data) {
         print STDERR anon(ref($data)?$json->encode($data):$data)."\n";
     }
-    if($opt_r) {
+    if($opt_r && !$stop) {
         print STDERR "RESTART:\n";
         sleep $opt_r;
         exec($^X, $self, @argv0); # restart

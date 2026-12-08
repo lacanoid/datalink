@@ -100,7 +100,6 @@ They are set in `%config` at the top of the `pg_datalinker` program:
 - `dsn` - database to connect to, by default the service `pg_datalink`
 - `owner`, `group` - owner and group of files linked with READ ACCESS DB, by default `postgres` and `www-data`
 - `db_mode` - mode of files linked with READ ACCESS DB, by default `0440`
-- `dir_mode` - mode of directories linked with READ ACCESS DB, by default `0550` (they must stay searchable)
 - `prefix_file` - the prefix file, by default `/etc/postgresql-common/pg_datalinker.prefix`
 - `disable_locks` - do not take advisory locks, which `datalink.commit()` needs to wait for the datalinker
 - `disable_purge` - do not purge files created from the database
