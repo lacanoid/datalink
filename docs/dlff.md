@@ -47,6 +47,9 @@ for each file opened:
 - a file can only be opened, or its attributes seen, with a valid token in its name. Directories can be
   reached without a token, so that the files in them can be reached, but they cannot be listed.
 - only regular files and directories are shown; symbolic links are not followed.
+- a linked file must be the file which was linked: if another file has been put in its place (for
+  example by renaming its directory), it is refused. The datalinker records the file's device and
+  inode (`address` in `datalink.dl_linked_files`) when it links it.
 
 ### Writing
 

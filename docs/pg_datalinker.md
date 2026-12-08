@@ -135,7 +135,8 @@ Commands:
 
 Options:
 
-- `-l <file>` - append log messages to this file
+- `-l <file>` - append log messages to this file. It is made readable by root only (mode 0600).
+  A symbolic link, or a file with other hard links, is refused.
 - `-v` - verbose: also log each step (see Logging)
 - `-t` - trace: debugging output. Tokens are not masked in it!
 

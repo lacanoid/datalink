@@ -8,11 +8,6 @@ Open items from the review of `datalink.sql`, `bin/pg_datalinker` and
 Security
 --------
 
-- **Link privilege, the rest.** REFERENCES on the directory is now required to
-  link with WRITE ACCESS BLOCKED or higher (table owner, superusers excepted).
-  Linking with WRITE ACCESS FS still needs no privilege; the datalinker does
-  not change those files. Maybe also require that the file's OS owner
-  matches the role (ident) unless granted.
 - **`datalink.stat()` is executable by everyone.** It runs as the database
   server's OS user (plperlu), for any path, so any role can find out whether
   a file exists anywhere, its size, owner and times. Restrict it (e.g. to
@@ -22,8 +17,9 @@ Security
   directory, and the linked files with it. A file system filter could refuse
   to rename directories with linked files. Options: document it; make the
   datalinker set the append-only flag (`chattr +a`) on directories with
-  linked files (entries can be added, not removed or renamed); a check in
-  Reconcile.
+  linked files (entries can be added, not removed or renamed). Now
+  `pg_dlfuse` refuses a file which is not the one linked, and
+  `pg_dlreconcile` reports it (REPLACED).
 - **Backups of directories.** Files are now backed up from the open file to
   a new temporary name (`O_EXCL`), which is renamed when complete. A linked
   directory with RECOVERY YES is still copied with `cp -a` by path (and
@@ -32,12 +28,9 @@ Security
 - **FUSE writers open across a commit.** A file descriptor opened for writing
   through `pg_dlfuse` before the file is linked can still write after the
   file has been made immutable, as Linux checks the flag only at open time.
-- **FUSE: check that the file is the linked one.** Compare the opened file
-  with the `{dev,inode}` stored in `info.addr` when it was linked, and refuse
-  it if they differ. Needs `dl_authorize()` to return the address.
 - **FUSE shows directories outside prefixes.** On hold.
-- **Decisions:** should the `www-data` group be able to read READ ACCESS DB
-  files; should read and write tokens be the same.
+- **Decision:** should read and write tokens be the same. (The `www-data`
+  group can read READ ACCESS DB files: decided, as it is.)
 - **macOS.** The purge cannot read the immutable flag, so it still tries to
   delete immutable files there, and logs the error.
 
@@ -89,11 +82,6 @@ PgConf Asia 2019 talk) and other implementations:
 - **Backups on the same file system.** Our backups are next to the files
   (`path#token`), so a lost disk loses both. An optional archive directory
   (on another file system) or archive command?
-- **Lost updates, the rest.** `dlurlpathwrite()` now refuses a second write
-  of a file and a stale datalink. Other ways of writing a new version
-  (`write_text(datalink)`, `dlreplacecontent()`) are not checked, and
-  `dl_file_done()` does not check that the base version (`oldlink`) of a new
-  copy is still the linked one.
 
 
 - Statements after `main()` in `pg_datalinker` (`$|=1`, `our`
@@ -136,8 +124,6 @@ Datalinker:
 
 - Restore files only with RECOVERY YES.
 - Signal handler for a graceful exit.
-- The log (`/var/log/postgresql/pg_datalinker.log`) is readable by all.
-  Tokens are masked in it, but paths are not.
 
 Backup and restore
 ------------------
@@ -182,6 +168,25 @@ Without the file system (`/dlfs`)
   `dlcp`, working like `cp`, could also write new versions with write tokens
   (from `DLURLPATHWRITE()`), which would give the full functionality without
   `/dlfs`. Both are stopgaps; `/dlfs` is preferred.
+
+dlfs
+----
+
+- **Root and other users.** `dlfs` should check whether it runs as root
+  (`$>`), and hide and refuse the commands that need root (`bind`,
+  `unbind`, `add`, `del`, `save`, `start`, `stop`, `restart`, `enable`,
+  `disable`, `check`) for other users, in `help` and in the REPL. `show`,
+  `list`, `dirs`, `files`, `usage`, `status`, `ps` work for everyone
+  (`log` if the log is readable).
+- **`dlfs del` of a prefix with linked files.** It removes the prefix from
+  the prefix file without a question, and the datalinker then no longer
+  handles (e.g. unlinks or restores) the files below it. Ask for
+  confirmation, or require `-f`, when files are linked below it. Count
+  them in `datalink.dl_linked_files` (`path` starting with the prefix,
+  `like` with `%` and `_` escaped). `datalink.usage` groups by the file's
+  own directory, not by prefix, and calls `stat()` on every file, so it is
+  slow for this. `dlfs del` is in `dlfs` itself (`config_del()`), not in
+  `pg_datalinker`.
 
 Tests and packaging
 -------------------

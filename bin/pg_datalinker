@@ -13,7 +13,7 @@ use IPC::Run 'run';
 use Getopt::Std;
 use Cwd qw(realpath);
 use File::Basename qw(dirname);
-use Fcntl qw(O_RDONLY O_WRONLY O_CREAT O_EXCL O_NOFOLLOW O_NONBLOCK S_IFMT S_IFREG S_IFDIR S_IFLNK);
+use Fcntl qw(O_RDONLY O_WRONLY O_APPEND O_CREAT O_EXCL O_NOFOLLOW O_NONBLOCK S_IFMT S_IFREG S_IFDIR S_IFLNK);
 use Config;
 use Time::HiRes qw{usleep};
 our $json = JSON->new->allow_nonref;
@@ -106,8 +106,18 @@ sub main() {
         exit 1;
     }
     if($opt_l) {
-        # redirect output to file
-        open STDOUT, ">>", $opt_l or die "$0: open: $!";
+        # redirect output to file, readable by root only. The log's directory
+        # (/var/log/postgresql) is writable by postgres, so a symbolic link
+        # or a hard link put there must not make root write to another file.
+        sysopen(my $log, $opt_l, O_WRONLY|O_APPEND|O_CREAT|O_NOFOLLOW, 0600)
+            or die "$0: open $opt_l: $!\n";
+        my @st = stat($log);
+        if(($st[2] & S_IFMT) != S_IFREG || $st[3] != 1) {
+            die "$0: $opt_l: not a regular file with one link\n";
+        }
+        chown(0, 0, $log) or die "$0: chown $opt_l: $!\n";
+        chmod(0600, $log) or die "$0: chmod $opt_l: $!\n";
+        open STDOUT, ">>&", $log or die "$0: dup: $!";
 	STDOUT->autoflush(1);
         open STDERR, ">&STDOUT"   or die "$0: dup: $!";
 	STDERR->autoflush(1);
@@ -185,7 +195,14 @@ sub main() {
              for update of lf
         }),
         'job_set'=>$dbh->prepare(q{
-          update dl_linked_files set state = $2, info  = $3, err   = $4
+          update dl_linked_files set state = $2::file_link_state, info  = $3::jsonb, err   = $4,
+                 -- the address the file has now, once linked (unique)
+                 address = case
+                   when $2::file_link_state = 'LINKED' and $3::jsonb->>'addr' is not null
+                    and not exists ( select 1 from dl_linked_files o
+                                      where o.address = ($3::jsonb->>'addr')::text[]
+                                        and o.path <> $1 )
+                   then ($3::jsonb->>'addr')::text[] else address end
            where path  = $1
         }),
         'job_delete'=>$dbh->prepare(q{ delete from dl_linked_files where path = $1 }),
@@ -769,6 +786,14 @@ sub file_link {
 
     if($opt->{write_access} ne 'FS') {
         file_block($path);
+    }
+
+    # the address of the file as linked now: a new version or a recovered
+    # one has replaced the file since file_link_info() was called
+    my $fl = path_open($path);
+    if($fl && $fl->{fh}) {
+        my $sl = stat_hash($fl->{stat});
+        $r->{addr} = '{'.$sl->{dev}.','.$sl->{inode}.'}';
     }
 
     return $r;

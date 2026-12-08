@@ -141,7 +141,7 @@ set datalink.relax = 'm';
 insert into l values (dlvalue('/var/www/datalink/installcheck/utf8.txt'));
 select substr(link) from l;
 select regexp_replace(dlurlpathwrite(link),'[a-f0-9\-]{30,}','xxxx','g') as dlurlpathwrite1 from l;
--- lost updates: an unfinished write token prevents another one
+-- lost updates, WRITE ACCESS ADMIN: an unfinished write token prevents another one
 select dlurlpathwrite(link,'1 hour') as w from l \gset
 \set VERBOSITY terse
 select dlurlpathwrite(link) from l; -- err, write in progress
@@ -155,6 +155,27 @@ select datalink.cancel_update('/var/www/datalink/installcheck/utf8.txt');
 select count(*) from datalink.updates_in_progress where state not in ('ENDED','ABORTED');
 select regexp_replace(dlurlpathwrite(link),'[a-f0-9\-]{30,}','xxxx','g') as dlurlpathwrite2 from l; -- ok
 drop table l;
+
+-- lost updates, WRITE ACCESS TOKEN: several writes can be in progress,
+-- the first to update the datalink wins
+create table lt (link datalink(62));
+insert into lt values (dlvalue('/var/www/datalink/installcheck/utf8.txt'));
+select dlurlpathwrite(link,'1 hour') as w1 from lt \gset
+select dlurlpathwrite(link,'1 hour') as w2 from lt \gset
+\set VERBOSITY terse
+update lt set link = dlnewcopy(:'w1'); -- ok
+update lt set link = dlnewcopy(:'w2'); -- err, invalid write token
+update lt set link = dlpreviouscopy(:'w2'); -- err, invalid write token
+\set VERBOSITY default
+select datalink.cancel_update('/var/www/datalink/installcheck/utf8.txt'); -- the other write
+-- also other ways of writing a new version
+select link as old from lt \gset
+update lt set link = datalink.write_text(link,'new version'); -- ok
+\set VERBOSITY terse
+update lt set link = datalink.write_text(:'old'::datalink,'lost update'); -- err, invalid write token
+\set VERBOSITY default
+select substr(link) from lt;
+drop table lt;
 
 update datalink.directory 
    set dirname='www'

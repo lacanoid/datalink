@@ -144,11 +144,11 @@ and will be applied when the datalinker runs again.
 
 ### HW308 DATALINK EXCEPTION - write in progress
 
-You are using `dlurlpathwrite()`, but the file is already being written:
-another transaction is getting a write token for it, or there is a write token
-for it which has not been finished with `DLNEWCOPY()` or `DLPREVIOUSCOPY()`
-(from a transaction in progress, not used yet and not expired, or in use).
-This prevents lost updates.
+You are using `dlurlpathwrite()` on a file linked with WRITE ACCESS ADMIN, but the file is already
+being written: another transaction is getting a write token for it, or there is a write token for
+it which has not been finished with `DLNEWCOPY()` or `DLPREVIOUSCOPY()` (from a transaction in
+progress, not used yet and not expired, or in use). It can be cancelled with
+`datalink.cancel_update()`. This prevents lost updates, as WRITE ACCESS ADMIN allows any update.
 
 ### HW309 DATALINK EXCEPTION - datalink not current
 
