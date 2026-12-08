@@ -709,13 +709,6 @@ begin
                       r.attrelid::text,coalesce(r.attname::text,'?'),r.path);
   end if;
  else -- found in dl_linked_files
-  -- this is needed to eliminate problems during pg_restore
-  if r.token = my_token and r.path = file_path and r.lco = my_lco and
-     r.attrelid = my_regclass and r.attnum = my_attnum then
-    raise warning 'DATALINK WARNING - external file possibly already linked' 
-      using detail = format('from %s.%I as ''%s''',r.attrelid::text,r.attname,r.path);
-  end if;
-
   -- already linked ?
   if r.state in ('LINK','LINKED') then
     raise exception 'DATALINK EXCEPTION - external file already linked' 
@@ -1421,6 +1414,14 @@ comment on function dl_datalink_exists(datalink)
 
 --------------------------------------------------------------- ---------------
 -- reference a datalink
+-- restore mode: set datalink.restore = on, as a superuser, for pg_restore
+CREATE FUNCTION dl_restoring() RETURNS boolean LANGUAGE sql STABLE AS $_$
+select coalesce(current_setting('datalink.restore',true),'') in ('on','true','1')
+   and (select rolsuper from pg_catalog.pg_roles where rolname = session_user)
+$_$;
+COMMENT ON FUNCTION dl_restoring()
+     IS 'Is this session restoring a dump (datalink.restore = on, superuser)?';
+
 CREATE FUNCTION dl_datalink_ref(
   link datalink, link_options dl_lco, regclass regclass, column_name name) 
 RETURNS datalink LANGUAGE plpgsql AS $_$
@@ -1430,6 +1431,21 @@ declare
  has_token integer; my_token datalink.dl_token;
  url text; my_path text; cons "char";
 begin 
+ -- restoring a dump: accept a datalink as it was, if the restored
+ -- dl_linked_files says it is linked from this column with this token
+ if link_options > 0 and datalink.dl_restoring() then
+   if exists (
+     select from datalink.dl_linked_files f
+       join pg_catalog.pg_attribute a on (a.attrelid = f.attrelid and a.attnum = f.attnum)
+      where f.path = pg_catalog.dlurlpathonly(link)
+        and f.token = (link::jsonb->>'b')::datalink.dl_token
+        and f.lco = link_options and f.state = 'LINKED'
+        and f.attrelid = regclass and a.attname = column_name
+   ) then
+     return link;
+   end if;
+ end if;
+
  url := format('%s%s',$1::jsonb->>'a','#'||($1::jsonb->>'b'));
  url := url::datalink.url;
 -- raise exception 'DATALINK: dl_datalink_ref(''%'',%,%,%)',url,$2,$3,$4;

@@ -40,7 +40,7 @@ ERROR:  DATALINK EXCEPTION - referenced file does not exist
 URL:  file:/var/www/datalink/installcheck/no_such_file.txt
 DETAIL:  file does not exist or is not accessible
 HINT:  make sure URL is correct and referenced file actually exists
-CONTEXT:  PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 34 at RAISE
+CONTEXT:  PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 49 at RAISE
 PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
 -- back to NONE needs no checks
 update datalink.columns set link_control='NO', integrity='NONE'

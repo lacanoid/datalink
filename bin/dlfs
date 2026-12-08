@@ -11,6 +11,7 @@ use JSON;
 use Getopt::Std;
 use Fcntl qw(O_WRONLY O_CREAT O_EXCL);
 use Config::Tiny;
+use FindBin qw($RealBin);
 our $json = JSON->new->allow_nonref;
 
 
@@ -70,6 +71,8 @@ if($operation eq 'log') { daemon_log(); exit; }
 if($operation eq 'ps') { daemon_see(); exit; }
 if($operation eq 'see') { daemon_see(); exit; }
 
+if($operation eq 'reconcile') { run_tool('pg_dlreconcile',@ARGV); }
+
 print STDERR qq{PostgreSQL datalink file manager control program version $version
 Usage: $0 <command> [arguments...]
 Commands:
@@ -85,6 +88,7 @@ Commands:
     files                - show linked files
     usage                - show directory usage
     save                 - save directory settings from database to /etc
+    reconcile [-v]       - check that linked files are in step with the database
 
     start                - starts the file manager
     stop                 - stop the file manager
@@ -604,4 +608,12 @@ sub show_version {
 sub psql {
     my $q = shift;
     sys('psql','service='.$SERVICE,'-c',$q);
+}
+
+# run another datalink program, installed next to this one
+sub run_tool {
+    my ($tool,@args) = @_;
+    my $path = "$RealBin/$tool";
+    -x $path or log_fatal("$tool not found in $RealBin");
+    exec($path,@args) or log_fatal("Cannot run $path: $!");
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/perl
 #
-# dlreconcile - check that linked files are in step with the datalink database
+# pg_dlreconcile - check that linked files are in step with the datalink database
 #
 # After the database is restored from a backup, or recovered to an earlier
 # point in time, the files are not restored with it. This compares the
@@ -23,7 +23,7 @@ use Config;
 our $VERSION = '0.26';
 
 my %opt;
-getopts('hvs:p:', \%opt) or usage(2);
+getopts('hvs:d:p:', \%opt) or usage(2);
 usage(0) if $opt{h};
 
 my $service     = $opt{s} // 'pg_datalink';
@@ -44,10 +44,11 @@ main();
 sub usage {
     my ($rc) = @_;
     print STDERR <<"EOF";
-dlreconcile $VERSION - check that linked files are in step with the datalink database
-Usage: dlreconcile [-v] [-s service] [-p prefix_file]
+pg_dlreconcile $VERSION - check that linked files are in step with the datalink database
+Usage: pg_dlreconcile [-v] [-s service] [-d dbname] [-p prefix_file]
     -v               also show files which are in order
     -s service       database service, default pg_datalink
+    -d dbname        database, default the one of the service
     -p prefix_file   default /etc/postgresql-common/pg_datalinker.prefix
 
 Reports, one per line:
@@ -65,12 +66,12 @@ EOF
 }
 
 sub main {
-    if ($> != 0) { warn "dlreconcile: must be run as root\n"; exit 2; }
+    if ($> != 0) { warn "pg_dlreconcile: must be run as root\n"; exit 2; }
 
-    my $db = DBI->connect("dbi:Pg:service=$service", '', '',
+    my $db = DBI->connect("dbi:Pg:service=$service".(defined $opt{d} ? ";dbname=$opt{d}" : ''), '', '',
                           { RaiseError => 1, PrintError => 0, AutoCommit => 1 })
         or exit 2;
-    $db->do("set application_name = 'dlreconcile'");
+    $db->do("set application_name = 'pg_dlreconcile'");
     $db->do("set default_transaction_read_only = on");
 
     if ($db->selectrow_array("select datalink.has_datalinker()")) {
@@ -137,7 +138,7 @@ sub report {
 
 # read the prefix file, as the datalinker does (only absolute paths ending with /)
 sub load_prefixes {
-    open(my $fh, '<', $prefix_file) or die "dlreconcile: cannot read $prefix_file: $!\n";
+    open(my $fh, '<', $prefix_file) or die "pg_dlreconcile: cannot read $prefix_file: $!\n";
     my @p;
     while (my $l = <$fh>) {
         chomp $l;

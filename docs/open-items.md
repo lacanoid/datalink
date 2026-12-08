@@ -67,7 +67,7 @@ Compared with other implementations
 From [darold/datalink](https://github.com/darold/datalink) (README and its
 PgConf Asia 2019 talk) and other implementations:
 
-- **Reconcile.** `bin/dlreconcile` checks and reports (see
+- **Reconcile.** `bin/pg_dlreconcile` checks and reports (see
   `docs/recovery.md`); it changes nothing yet. Next: a fix mode. Possible
   rules, per linked file: RECOVERY NO: file missing, or (WRITE BLOCKED) size
   or mtime changed since linking: set the datalink to NULL. RECOVERY YES: if
@@ -134,50 +134,35 @@ Datalinker:
 Backup and restore
 ------------------
 
-What happens now (tested):
+Done: `pg_dlbackup` (database and linked files from one snapshot), the
+restore mode (`datalink.restore = on`, superusers only, for `pg_restore`),
+`pg_dlreconcile` (reports only). Open:
 
-- **`pg_dump` / `pg_restore` lose the linked data.** `dl_linked_files` is in
-  the dump (extension configuration table) and is restored first. Then each
-  row of a table with link control is linked again by the triggers, which
-  fails with "external file already linked" (the restored `dl_linked_files`
-  says so), and the whole table is left empty. `pg_restore` only reports
-  "errors ignored on restore". Also, linking requires a datalinker connected
-  to the new database, which it cannot be before the extension is restored.
-  `dl_file_link()` has a half done exception for this (a warning "possibly
-  already linked"), but raises the error anyway.
-- **Directory privileges are not in the dump** (`dl_directory` is not a
-  configuration table; its `pg_extension_config_dump` is commented out).
-  `dlfs save` writes them to a file which `create extension` loads.
+- **`set_online()`** (offline files for dump and restore) is replaced by the
+  restore mode, and has a hole: while files are offline, a datalink to an
+  offline path is accepted from any table and column (`dl_datalink_ref()`),
+  taking over the file and its token. Remove it?
+- **Plain `pg_restore` without the restore mode** still leaves tables with
+  linked files empty ("external file already linked"), and `pg_restore`
+  only reports "errors ignored on restore".
+- **Directory privileges are not in the dump** (`dl_directory`). `dlfs save`
+  and `pg_dlbackup` write them to `/etc/postgresql-common/dl_directory`,
+  which `create extension` loads. Dump them as a configuration table?
+- **Linked directories**: `pg_dlbackup restore` records the new address
+  ({dev,inode}) of restored files only, not of directories.
 - **`dropdb` does not unlink.** There are no event triggers for dropping a
   database, so its files stay linked (immutable, owned by postgres).
 - **Physical backups and point in time recovery** (`pg_basebackup`, WAL
-  archive) restore `dl_linked_files` consistent with the tables, but not the
-  files. Versions are kept as `path#token` (never deleted), so the version a
-  restored datalink refers to is normally still there. `dlreconcile` reports
-  the differences.
+  archive) do not include the files. Versions are kept as `path#token` (never
+  deleted), so the version a restored datalink refers to is normally still
+  there; `pg_dlreconcile` reports the differences. A fix mode for it, or a
+  `pg_dlbackup` mode for files only (`rsync -aH` of new versions), to go
+  with `pg_basebackup`.
+- **Retention tied to backups**: delete versions (`path#token`) not linked
+  and older than the oldest backup that may still be restored.
 - **Standby and failover.** The files are on the database server's host. A
   standby on another host needs the files on shared or replicated storage,
-  and a datalinker there after promotion (then `dlreconcile`).
-
-Proposals:
-
-- **Restore mode** for `pg_restore`: a setting, honoured for superusers only
-  (`PGOPTIONS='-c datalink.restore=on' pg_restore ...`), in which a datalink
-  matching a restored `dl_linked_files` row (same path, token, link control
-  options and column) is accepted as it is, without the datalinker. Not in
-  general: tokens are readable by anyone who can select the column, and a copy
-  of a datalink value in a second row must not be accepted. Keep
-  `dl_linked_files` in the dump: it holds the original owners of the files.
-  Afterwards, `dlreconcile` finds links no row refers to (UNREFERENCED).
-- **Dump the directory privileges** (`dl_directory`), if its restore order
-  allows (its `dirlink` column is a datalink).
-- **Retention tied to backups**: delete versions (`path#token`) not linked
-  and older than the oldest database backup that may still be restored.
-- **File backups**: `pg_basebackup` does not copy linked files. Versions are
-  immutable files named by token, so copying the prefixes incrementally is
-  cheap (`rsync -aH`, hard links matter with RECOVERY YES); flags are not
-  copied, `dlreconcile` reports them. A `dlbasebackup` could do this, and
-  record the backup time for the retention above.
+  and a datalinker there after promotion (then `pg_dlreconcile`).
 
 Without the file system (`/dlfs`)
 ---------------------------------

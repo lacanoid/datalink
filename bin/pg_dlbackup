@@ -1,0 +1,333 @@
+#!/usr/bin/perl
+#
+# pg_dlbackup - back up and restore a datalink database together with its linked files
+#
+#   pg_dlbackup backup  <dir>   dump the database and archive the linked files
+#   pg_dlbackup restore <dir>   restore the files and the database (into a new database)
+#
+# A backup is a directory with:
+#   database.dump   pg_dump -Fc of the database
+#   files.tar       the linked files, with owners, modes and hard links
+#   dl_directory    directory settings and privileges (as dlfs save writes them)
+#   manifest.json   what is in it
+#
+# The dump and the list of linked files are taken from the same snapshot.
+# Run it as root.
+#
+
+use strict;
+use warnings;
+use DBI;
+use JSON;
+use Getopt::Std;
+use Fcntl qw(O_RDONLY O_WRONLY O_CREAT O_EXCL O_NOFOLLOW O_NONBLOCK);
+use File::Basename qw(dirname basename);
+use FindBin qw($RealBin);
+use Archive::Tar;
+use POSIX qw(strftime);
+use Config;
+
+our $VERSION = '0.26';
+
+my %opt;
+getopts('hs:d:ak', \%opt) or usage(2);
+usage(0) if $opt{h};
+my $command = shift @ARGV // usage(2);
+my $dir     = shift @ARGV // usage(2);
+usage(2) if @ARGV;
+
+my $service     = $opt{s} // 'pg_datalink';
+my $prefix_file = '/etc/postgresql-common/pg_datalinker.prefix';
+my $dir_file    = '/etc/postgresql-common/dl_directory';
+
+my $ioc_read  = ($Config{archname} =~ /^(powerpc|ppc|mips|sparc|alpha)/) ? (2<<29) : (2<<30);
+my $ioc_write = ($Config{archname} =~ /^(powerpc|ppc|mips|sparc|alpha)/) ? (4<<29) : (1<<30);
+my $FS_IOC_GETFLAGS = $ioc_read  | ($Config{longsize}<<16) | (0x66<<8) | 1;
+my $FS_IOC_SETFLAGS = $ioc_write | ($Config{longsize}<<16) | (0x66<<8) | 2;
+my $FS_IMMUTABLE_FL = 0x10;
+
+my $token_re = qr/[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}/;
+
+die "pg_dlbackup: must be run as root\n" if $> != 0;
+umask 077;
+$| = 1;
+
+if    ($command eq 'backup')  { backup(); }
+elsif ($command eq 'restore') { restore(); }
+else  { usage(2); }
+exit 0;
+
+sub usage {
+    my ($rc) = @_;
+    print STDERR <<"EOF";
+pg_dlbackup $VERSION - back up and restore a datalink database with its linked files
+Usage:
+    pg_dlbackup [-s service] [-a] backup <dir>
+    pg_dlbackup [-s service] [-d dbname] [-k] restore <dir>
+Options:
+    -s service   database service, default pg_datalink
+    -a           backup: also archive older versions of linked files (file#token)
+    -d dbname    restore: name of the new database, default the one backed up
+    -k           restore: keep files which exist already, instead of refusing
+EOF
+    exit $rc;
+}
+
+sub fail { die "pg_dlbackup: $_[0]\n"; }
+
+sub connect_db {
+    my ($dbname) = @_;
+    my $dsn = "dbi:Pg:service=$service".(defined $dbname ? ";dbname=$dbname" : '');
+    return DBI->connect($dsn, '', '', { RaiseError => 1, PrintError => 0, AutoCommit => 1 });
+}
+
+sub conninfo {
+    my ($dbname) = @_;
+    return "service=$service".(defined $dbname ? " dbname='".($dbname =~ s/(['\\])/\\$1/gr)."'" : '');
+}
+
+sub run {
+    my (@cmd) = @_;
+    system(@cmd);
+    return $? == 0 ? 0 : ($? >> 8 || 1);
+}
+
+sub load_prefixes {
+    open(my $fh, '<', $prefix_file) or fail("cannot read $prefix_file: $!");
+    my @p;
+    while (my $l = <$fh>) {
+        chomp $l;
+        next if $l eq '' || $l =~ /^#/;
+        next unless $l =~ m|^/.+/$| && $l !~ m{(^|/)\.\.?(/|$)|//};
+        push @p, $l;
+    }
+    return @p;
+}
+
+sub under_prefix {
+    my ($path, @prefixes) = @_;
+    for my $p (@prefixes) { return 1 if index($path, $p) == 0 && length($path) > length($p); }
+    return 0;
+}
+
+########################################
+# backup
+
+sub backup {
+    fail("$dir exists") if -e $dir;
+
+    my $db = connect_db();
+    my $dbname = $db->selectrow_array("select current_database()");
+
+    # let the datalinker finish what is committed
+    if ($db->selectrow_array("select datalink.has_datalinker()")) {
+        $db->do("call datalink.commit()");
+    } else {
+        print "WARNING: the datalinker is not running\n";
+    }
+
+    # one snapshot for the dump and the list of linked files
+    $db->begin_work;
+    $db->do("set transaction isolation level repeatable read, read only");
+    my $snapshot = $db->selectrow_array("select pg_export_snapshot()");
+
+    my $rows = $db->selectall_arrayref(q{
+        select lf.path, lf.state::text as state, lf.token::text as token
+          from datalink.dl_linked_files lf order by lf.path
+    }, { Slice => {} });
+    my @pending = grep { $_->{state} ne 'LINKED' } @$rows;
+    if (@pending) {
+        printf "%-8s %s\n", $_->{state}, $_->{path} for @pending;
+        fail("not all files are linked yet: wait for the datalinker, or see pg_dlreconcile");
+    }
+
+    mkdir($dir, 0700) or fail("cannot create $dir: $!");
+
+    # directory settings and privileges
+    $db->do("copy datalink.dl_directory to stdout");
+    open(my $dfh, '>', "$dir/dl_directory") or fail("cannot write $dir/dl_directory: $!");
+    my $line;
+    print $dfh $line while $db->pg_getcopydata($line) >= 0;
+    close($dfh) or fail("cannot write $dir/dl_directory: $!");
+
+    # the database
+    print "Dumping database $dbname\n";
+    run('pg_dump', '-Fc', "--snapshot=$snapshot", '-f', "$dir/database.dump", '-d', conninfo())
+        == 0 or fail("pg_dump failed");
+
+    # the linked files, and the version each datalink refers to (file#token)
+    my (@files, %seen);
+    my $add = sub { my $p = shift; push @files, $p if !$seen{$p}++ && lstat($p); };
+    for my $r (@$rows) {
+        $add->($r->{path});
+        $add->("$r->{path}#$r->{token}");
+        if ($opt{a}) {
+            my $d = dirname($r->{path}); my $b = basename($r->{path});
+            if (opendir(my $dh, $d)) {
+                $add->("$d/$_") for sort grep { /^\Q$b\E#$token_re$/ } readdir($dh);
+                closedir($dh);
+            }
+        }
+    }
+    $db->commit;
+    $db->disconnect;
+
+    open(my $lfh, '>', "$dir/files.list") or fail("cannot write $dir/files.list: $!");
+    print $lfh substr($_, 1), "\0" for @files;   # relative to /
+    close($lfh);
+    print "Archiving ".scalar(@files)." files\n";
+    my $rc = run('tar', '--create', '--file', "$dir/files.tar", '--directory', '/',
+                 '--null', '--files-from', "$dir/files.list");
+    # 1: some files changed while being read (WRITE ACCESS FS files)
+    fail("tar failed") if $rc > 1;
+    print "WARNING: some files changed while being archived\n" if $rc == 1;
+    unlink("$dir/files.list");
+
+    write_json("$dir/manifest.json", {
+        version  => $VERSION,
+        created  => strftime('%Y-%m-%dT%H:%M:%SZ', gmtime),
+        database => $dbname,
+        files    => scalar(@files),
+        links    => scalar(@$rows),
+        prefixes => [ load_prefixes() ],
+    });
+    print "Backup of $dbname in $dir\n";
+}
+
+sub write_json {
+    my ($file, $data) = @_;
+    open(my $fh, '>', $file) or fail("cannot write $file: $!");
+    print $fh JSON->new->pretty->canonical->encode($data);
+    close($fh) or fail("cannot write $file: $!");
+}
+
+########################################
+# restore
+
+sub restore {
+    for my $f (qw(manifest.json database.dump files.tar dl_directory)) {
+        fail("$dir/$f not found") unless -f "$dir/$f";
+    }
+    my $manifest = do {
+        open(my $fh, '<', "$dir/manifest.json") or fail("cannot read manifest: $!");
+        local $/; decode_json(<$fh>);
+    };
+    my $dbname = $opt{d} // $manifest->{database};
+    my @prefixes = load_prefixes();
+
+    # the database must be new
+    my $db = connect_db('postgres');
+    fail("database $dbname exists") if
+        $db->selectrow_array("select 1 from pg_database where datname = ?", undef, $dbname);
+
+    # check the archive before extracting anything as root:
+    # only files, hard links and directories, all below the prefixes
+    my (@problems, @exist);
+    my $next = Archive::Tar->iter("$dir/files.tar") or fail("cannot read $dir/files.tar");
+    while (my $e = $next->()) {
+        my $name = $e->full_path;
+        my $path = "/$name";
+        if ($name =~ m{^/|(^|/)\.\.?(/|$)} || $name eq '') {
+            push @problems, "unsafe name: $name"; next;
+        }
+        if (!($e->is_file || $e->is_hardlink || $e->is_dir)) {
+            push @problems, "not a file or directory: $name"; next;
+        }
+        if ($e->is_hardlink && ($e->linkname =~ m{^/|(^|/)\.\.?(/|$)}
+                                || !under_prefix('/'.$e->linkname, @prefixes))) {
+            push @problems, "hard link outside the prefixes: $name"; next;
+        }
+        if (!under_prefix($path =~ s|/$||r, @prefixes)) {
+            push @problems, "not below a prefix: $path"; next;
+        }
+        push @exist, $path if !$e->is_dir && lstat($path);
+    }
+    if (@problems) {
+        print "$_\n" for @problems;
+        fail("files.tar cannot be restored here (for paths not below a prefix: dlfs add)");
+    }
+    if (@exist && !$opt{k}) {
+        print "exists: $_\n" for @exist;
+        fail("files exist already: remove them, or use -k to keep them");
+    }
+
+    # directory settings and privileges, loaded by create extension
+    print "Installing $dir_file\n";
+    copy_file("$dir/dl_directory", $dir_file, 0644);
+
+    print "Restoring files\n";
+    run('tar', '--extract', '--file', "$dir/files.tar", '--directory', '/',
+        '--same-owner', '--same-permissions',
+        ($opt{k} ? '--skip-old-files' : '--keep-old-files')) == 0 or fail("tar failed");
+
+    print "Restoring database $dbname\n";
+    $db->do("create database ".$db->quote_identifier($dbname));
+    $db->disconnect;
+    {
+        local $ENV{PGOPTIONS} = join(' ', grep { defined } $ENV{PGOPTIONS}, '-c datalink.restore=on');
+        run('pg_restore', '--single-transaction', '-d', conninfo($dbname), "$dir/database.dump") == 0
+            or fail("pg_restore failed; database $dbname is left empty");
+    }
+
+    # Restored files are new files: record their address ({dev,inode}) where
+    # they are the version that was linked (same size and mtime), and protect
+    # them again, as the datalinker had them.
+    $db = connect_db($dbname);
+    my $rows = $db->selectall_arrayref(q{
+        select lf.path, lf.size, extract(epoch from lf.mtime)::bigint as mtime,
+               o.write_access
+          from datalink.dl_linked_files lf
+          join datalink.link_control_options o using (lco)
+         where lf.state = 'LINKED'
+    }, { Slice => {} });
+    my $upd = $db->prepare(q{
+        update datalink.dl_linked_files
+           set address = $2::text[],
+               info = case when info->>'addr' is not null then jsonb_set(info,'{addr}',to_jsonb($2::text)) else info end
+         where path = $1
+    });
+    for my $r (@$rows) {
+        my @s = lstat($r->{path});
+        next unless @s && -f _;
+        if (defined $r->{size} && defined $r->{mtime} && $s[7] == $r->{size} && $s[9] == $r->{mtime}) {
+            $upd->execute($r->{path}, "{$s[0],$s[1]}");
+        }
+        if ($r->{write_access} ne 'FS') {
+            set_immutable($r->{path}) or print "WARNING: cannot make $r->{path} immutable: $!\n";
+        }
+    }
+    $db->disconnect;
+
+    print "Restored $dbname from $dir\n";
+    my $bound_db = eval { my $d = connect_db(); my $n = $d->selectrow_array("select current_database()"); $d->disconnect; $n };
+    if (!defined $bound_db || $bound_db ne $dbname) {
+        print "The datalinker is bound to ".($bound_db // 'no database').": to use $dbname, run: dlfs bind $dbname\n";
+    }
+    print "Checking with pg_dlreconcile\n";
+    exec("$RealBin/pg_dlreconcile", '-s', $service, '-d', $dbname);
+}
+
+sub copy_file {
+    my ($from, $to, $mode) = @_;
+    my $tmp = "$to.$$";
+    open(my $in, '<', $from) or fail("cannot read $from: $!");
+    sysopen(my $out, $tmp, O_WRONLY|O_CREAT|O_EXCL, $mode) or fail("cannot create $tmp: $!");
+    print $out $_ while <$in>;
+    close($in);
+    if (!close($out) || !chmod($mode, $tmp) || !rename($tmp, $to)) {
+        my $err = $!; unlink($tmp); fail("cannot write $to: $err");
+    }
+}
+
+# set the immutable flag (chattr +i) on the file, not following symlinks
+sub set_immutable {
+    my ($path) = @_;
+    sysopen(my $fh, $path, O_RDONLY|O_NOFOLLOW|O_NONBLOCK) or return 0;
+    my $buf = pack('L!', 0);
+    ioctl($fh, $FS_IOC_GETFLAGS, $buf) or return 0;
+    my $flags = unpack('I', $buf) | $FS_IMMUTABLE_FL;
+    $buf = pack('L!', $flags);
+    ioctl($fh, $FS_IOC_SETFLAGS, $buf) or return 0;
+    close($fh);
+    return 1;
+}
