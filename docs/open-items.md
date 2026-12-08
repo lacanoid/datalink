@@ -145,9 +145,16 @@ restore mode (`datalink.restore = on`, superusers only, for `pg_restore`),
 - **Plain `pg_restore` without the restore mode** still leaves tables with
   linked files empty ("external file already linked"), and `pg_restore`
   only reports "errors ignored on restore".
-- **Directory privileges are not in the dump** (`dl_directory`). `dlfs save`
-  and `pg_dlbackup` write them to `/etc/postgresql-common/dl_directory`,
-  which `create extension` loads. Dump them as a configuration table?
+- **Directory privileges are not in the dump** (`dl_directory`). `create
+  extension` loads them from `/etc/postgresql-common/dl_directory` (written
+  by `dlfs save`); `pg_dlbackup` keeps a copy in the backup, but does not
+  restore it. Dump them as a configuration table, or an option to load them
+  into the restored database?
+- **`pg_dlbackup restore` and symbolic links**: it checks that the
+  directories with linked files are not reached through a symbolic link, but
+  a user who can write in such a directory could replace a subdirectory with
+  one between the check and `rsync`. Restore with the datalinker's own path
+  handling (resolve once, then use the open directory) instead?
 - **Linked directories**: `pg_dlbackup restore` records the new address
   ({dev,inode}) of restored files only, not of directories.
 - **`dropdb` does not unlink.** There are no event triggers for dropping a
@@ -156,8 +163,8 @@ restore mode (`datalink.restore = on`, superusers only, for `pg_restore`),
   archive) do not include the files. Versions are kept as `path#token` (never
   deleted), so the version a restored datalink refers to is normally still
   there; `pg_dlreconcile` reports the differences. A fix mode for it, or a
-  `pg_dlbackup` mode for files only (`rsync -aH` of new versions), to go
-  with `pg_basebackup`.
+  `pg_dlbackup` mode for files only (incremental, with `-l`), to go with
+  `pg_basebackup`.
 - **Retention tied to backups**: delete versions (`path#token`) not linked
   and older than the oldest backup that may still be restored.
 - **Standby and failover.** The files are on the database server's host. A

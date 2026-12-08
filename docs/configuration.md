@@ -111,7 +111,7 @@ These can be set with `SET`, per role, per database or in `postgresql.conf`.
   (the datalinker is not running)
 - `datalink.restore` - `on` when restoring a dump with `pg_restore` (superusers only): datalinks
   which the restored `dl_linked_files` says are linked from their column are accepted as they were
-  (see [Recovery](recovery.md))
+  (see [Backup and restore](backup.md))
 - `datalink.max_read_size` - maximum size read into memory by the read functions and by
   `datalink.curl_get()`, default 128MB
 - `datalink.curl_max_download` - maximum size downloaded to a file (`datalink.curl_save()`,

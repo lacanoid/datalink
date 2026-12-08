@@ -69,32 +69,10 @@ of its last version.
 The datalinker does not delete backup files and recovery copies, also not when the file is
 unlinked.
 
-Backing up and copying the database
------------------------------------
-
-`pg_dlbackup` (as root) backs up the datalink database together with its linked files,
-taken from the same snapshot, and restores both, for example on another host:
-
-    # pg_dlbackup backup /backup/mydb-2026-12-08
-    # pg_dlbackup restore /backup/mydb-2026-12-08
-
-The backup is a directory with the database dump (`pg_dump -Fc`), the linked files with their
-owners and modes (`files.tar`), and the directory privileges. With `-a`, older versions of the
-linked files (`file#token`) are included as well.
-
-The restore needs a new database (`-d` gives another name), and refuses to overwrite existing
-files (`-k` keeps them). It restores the files, the database, and the protection of the files,
-and then checks the result with `pg_dlreconcile`. The datalinker serves one database: if the
-restored one is not it, `dlfs bind` it.
-
-To restore a dump with `pg_restore` yourself, restore the linked files first, and run
-`pg_restore` as a superuser with `datalink.restore` set, so that the restored datalinks
-are accepted as they were:
-
-    # PGOPTIONS='-c datalink.restore=on' pg_restore -d mydb mydb.dump
-
 Restoring the database
 ----------------------
+
+To back up and restore a database with its files, see [Backup and restore](backup.md).
 
 When the database is restored from a backup, or recovered to an earlier point in time,
 without its files, the files are not restored with it. To bring them in step again:
