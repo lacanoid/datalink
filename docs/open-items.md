@@ -183,6 +183,25 @@ Without the file system (`/dlfs`)
   (from `DLURLPATHWRITE()`), which would give the full functionality without
   `/dlfs`. Both are stopgaps; `/dlfs` is preferred.
 
+dlfs
+----
+
+- **Root and other users.** `dlfs` should check whether it runs as root
+  (`$>`), and hide and refuse the commands that need root (`bind`,
+  `unbind`, `add`, `del`, `save`, `start`, `stop`, `restart`, `enable`,
+  `disable`, `check`) for other users, in `help` and in the REPL. `show`,
+  `list`, `dirs`, `files`, `usage`, `status`, `ps` work for everyone
+  (`log` if the log is readable).
+- **`dlfs del` of a prefix with linked files.** It removes the prefix from
+  the prefix file without a question, and the datalinker then no longer
+  handles (e.g. unlinks or restores) the files below it. Ask for
+  confirmation, or require `-f`, when files are linked below it. Count
+  them in `datalink.dl_linked_files` (`path` starting with the prefix,
+  `like` with `%` and `_` escaped). `datalink.usage` groups by the file's
+  own directory, not by prefix, and calls `stat()` on every file, so it is
+  slow for this. `dlfs del` is in `dlfs` itself (`config_del()`), not in
+  `pg_datalinker`.
+
 Tests and packaging
 -------------------
 
