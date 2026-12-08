@@ -1,273 +1,115 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<svg
-   width="355pt"
-   height="295pt"
-   style="overflow: hidden; "
-   version="1.1"
-   id="svg12"
-   sodipodi:docname="datalinker_states.svg"
-   inkscape:version="1.3.1 (9b9bdc1480, 2023-11-25, custom)"
-   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
-   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
-   xmlns="http://www.w3.org/2000/svg"
-   xmlns:svg="http://www.w3.org/2000/svg">
-  <defs
-     id="defs12" />
-  <sodipodi:namedview
-     id="namedview12"
-     pagecolor="#ffffff"
-     bordercolor="#666666"
-     borderopacity="1.0"
-     inkscape:showpageshadow="2"
-     inkscape:pageopacity="0.0"
-     inkscape:pagecheckerboard="0"
-     inkscape:deskcolor="#d1d1d1"
-     inkscape:document-units="pt"
-     showgrid="false"
-     inkscape:zoom="1"
-     inkscape:cx="220.5"
-     inkscape:cy="338.5"
-     inkscape:window-width="2494"
-     inkscape:window-height="1371"
-     inkscape:window-x="0"
-     inkscape:window-y="0"
-     inkscape:window-maximized="1"
-     inkscape:current-layer="svg12" />
-  <g
-     id="graph0"
-     class="graph"
-     transform="matrix(1.2535837,0,0,1.2535837,19.291027,375.84184)">
-    <title
-       id="title1">G</title>
-    <polygon
-       fill="#ffffff"
-       stroke="none"
-       points="351.1,4 -4,4 -4,-290.6 351.1,-290.6 "
-       id="polygon1" />
-    <!-- o -->
-    <g
-       id="node1"
-       class="node">
-      <title
-         id="title2">o</title>
-      <circle
-         fill="none"
-         stroke="#000000"
-         cx="234.23"
-         cy="-268.60001"
-         id="ellipse2"
-         r="18" />
-    </g>
-    <!-- LINK -->
-    <g
-       id="node2"
-       class="node">
-      <title
-         id="title3">LINK</title>
-      <ellipse
-         fill="none"
-         stroke="#000000"
-         cx="189.23"
-         cy="-179.8"
-         rx="34.099998"
-         ry="18"
-         id="ellipse3" />
-      <text
-         text-anchor="middle"
-         x="189.23"
-         y="-175.60001"
-         font-family="Times, serif"
-         font-size="14px"
-         id="text3">LINK</text>
-    </g>
-    <!-- o&#45;&gt;LINK -->
-    <g
-       id="edge5"
-       class="edge">
-      <title
-         id="title4">o-&gt;LINK</title>
-      <path
-         fill="none"
-         stroke="#000000"
-         d="m 226.19,-252.08 c -6.39,12.32 -15.47,29.84 -23.04,44.43"
-         id="path4" />
-      <polygon
-         fill="#000000"
-         stroke="#000000"
-         points="206.38,-206.28 198.67,-199.01 200.17,-209.5 "
-         id="polygon4" />
-      <text
-         text-anchor="middle"
-         x="240.73"
-         y="-220"
-         font-family="Times, serif"
-         font-size="14px"
-         id="text4">INSERT</text>
-    </g>
-    <!-- ERROR -->
-    <g
-       id="node3"
-       class="node">
-      <title
-         id="title5">ERROR</title>
-      <ellipse
-         fill="none"
-         stroke="#000000"
-         cx="43.23"
-         cy="-91"
-         rx="43.23"
-         ry="18"
-         id="ellipse5" />
-      <text
-         text-anchor="middle"
-         x="43.23"
-         y="-86.800003"
-         font-family="Times, serif"
-         font-size="14px"
-         id="text5">ERROR</text>
-    </g>
-    <!-- LINK&#45;&gt;ERROR -->
-    <g
-       id="edge1"
-       class="edge">
-      <title
-         id="title6">LINK-&gt;ERROR</title>
-      <path
-         fill="none"
-         stroke="#000000"
-         d="m 167.06,-165.62 c -24.02,14.28 -62.6,37.22 -90.31,53.7"
-         id="path6" />
-      <polygon
-         fill="#000000"
-         stroke="#000000"
-         points="78.76,-109.05 68.37,-106.95 75.18,-115.07 "
-         id="polygon6" />
-    </g>
-    <!-- LINKED -->
-    <g
-       id="node4"
-       class="node">
-      <title
-         id="title7">LINKED</title>
-      <ellipse
-         fill="none"
-         stroke="#000000"
-         cx="151.23"
-         cy="-91"
-         rx="46.970001"
-         ry="18"
-         id="ellipse7" />
-      <text
-         text-anchor="middle"
-         x="151.23"
-         y="-86.800003"
-         font-family="Times, serif"
-         font-size="14px"
-         id="text7">LINKED</text>
-    </g>
-    <!-- LINK&#45;&gt;LINKED -->
-    <g
-       id="edge2"
-       class="edge">
-      <title
-         id="title8">LINK-&gt;LINKED</title>
-      <path
-         fill="none"
-         stroke="#000000"
-         d="m 181.91,-162.06 c -5.28,12.05 -12.52,28.57 -18.63,42.55"
-         id="path8" />
-      <polygon
-         fill="#000000"
-         stroke="#000000"
-         points="166.49,-118.12 159.27,-110.37 160.08,-120.93 "
-         id="polygon8" />
-    </g>
-    <!-- UNLINK -->
-    <g
-       id="node5"
-       class="node">
-      <title
-         id="title9">UNLINK</title>
-      <ellipse
-         fill="none"
-         stroke="#000000"
-         cx="234.23"
-         cy="-18"
-         rx="48.049999"
-         ry="18"
-         id="ellipse9" />
-      <text
-         text-anchor="middle"
-         x="234.23"
-         y="-13.8"
-         font-family="Times, serif"
-         font-size="14px"
-         id="text9">UNLINK</text>
-    </g>
-    <!-- LINKED&#45;&gt;UNLINK -->
-    <g
-       id="edge3"
-       class="edge">
-      <title
-         id="title10">LINKED-&gt;UNLINK</title>
-      <path
-         fill="none"
-         stroke="#000000"
-         d="m 169.65,-74.24 c 10.99,9.4 25.15,21.51 37.41,32"
-         id="path10" />
-      <polygon
-         fill="#000000"
-         stroke="#000000"
-         points="209.1,-45.1 214.43,-35.94 204.55,-39.78 "
-         id="polygon10" />
-    </g>
-    <!-- UNLINK&#45;&gt;o -->
-    <g
-       id="edge6"
-       class="edge">
-      <title
-         id="title11">UNLINK-&gt;o</title>
-      <path
-         fill="none"
-         stroke="#000000"
-         d="m 252.34,-35.06 c 9.7,-9.86 20.7,-23.36 25.89,-37.94 23.82,-66.93 20.56,-94.99 -9,-159.6 -2.88,-6.31 -7.43,-12.12 -12.3,-17.12"
-         id="path11" />
-      <polygon
-         fill="#000000"
-         stroke="#000000"
-         points="254.77,-246.94 249.77,-256.28 259.51,-252.1 "
-         id="polygon11" />
-      <text
-         text-anchor="middle"
-         x="320.67001"
-         y="-131.2"
-         font-family="Times, serif"
-         font-size="14px"
-         id="text11">DELETE</text>
-    </g>
-    <!-- UNLINK&#45;&gt;LINK -->
-    <g
-       id="edge4"
-       class="edge">
-      <title
-         id="title12">UNLINK-&gt;LINK</title>
-      <path
-         fill="none"
-         stroke="#000000"
-         d="m 229.45,-35.98 c -7.72,-27.43 -23.03,-81.77 -32.37,-114.95"
-         id="path12" />
-      <polygon
-         fill="#000000"
-         stroke="#000000"
-         points="193.8,-149.67 194.46,-160.24 200.54,-151.56 "
-         id="polygon12" />
-      <text
-         text-anchor="middle"
-         x="246.84"
-         y="-86.800003"
-         font-family="Times, serif"
-         font-size="14px"
-         id="text12">UPDATE</text>
-    </g>
-  </g>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 2.43.0 (0)
+ -->
+<!-- Title: G Pages: 1 -->
+<svg width="482pt" height="350pt"
+ viewBox="0.00 0.00 482.05 350.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 346)">
+<title>G</title>
+<polygon fill="white" stroke="transparent" points="-4,4 -4,-346 478.05,-346 478.05,4 -4,4"/>
+<!-- o -->
+<g id="node1" class="node">
+<title>o</title>
+<ellipse fill="none" stroke="black" cx="186.05" cy="-324" rx="18" ry="18"/>
+</g>
+<!-- LINK -->
+<g id="node2" class="node">
+<title>LINK</title>
+<ellipse fill="none" stroke="black" cx="187.05" cy="-222" rx="34.39" ry="18"/>
+<text text-anchor="middle" x="187.05" y="-218.3" font-family="Times,serif" font-size="14.00">LINK</text>
+</g>
+<!-- o&#45;&gt;LINK -->
+<g id="edge1" class="edge">
+<title>o&#45;&gt;LINK</title>
+<path fill="none" stroke="black" d="M169.66,-315.46C159.08,-309.61 146.2,-300.41 140.05,-288 134.12,-276.05 134.06,-269.92 140.05,-258 143.37,-251.37 148.61,-245.68 154.41,-240.93"/>
+<polygon fill="black" stroke="black" points="156.49,-243.75 162.53,-235.04 152.38,-238.08 156.49,-243.75"/>
+<text text-anchor="middle" x="176.05" y="-269.3" font-family="Times,serif" font-size="14.00">link (SQL)</text>
+</g>
+<!-- LINK&#45;&gt;o -->
+<g id="edge5" class="edge">
+<title>LINK&#45;&gt;o</title>
+<path fill="none" stroke="black" d="M201.31,-238.58C205.63,-244.27 209.81,-251.03 212.05,-258 216.11,-270.7 216.23,-275.34 212.05,-288 210.37,-293.08 207.63,-298.02 204.55,-302.52"/>
+<polygon fill="black" stroke="black" points="201.72,-300.46 198.39,-310.53 207.26,-304.73 201.72,-300.46"/>
+<text text-anchor="middle" x="273.05" y="-276.8" font-family="Times,serif" font-size="14.00">unlink, not</text>
+<text text-anchor="middle" x="273.05" y="-261.8" font-family="Times,serif" font-size="14.00">linked yet (SQL)</text>
+</g>
+<!-- LINKED -->
+<g id="node3" class="node">
+<title>LINKED</title>
+<ellipse fill="none" stroke="black" cx="163.05" cy="-18" rx="48.99" ry="18"/>
+<text text-anchor="middle" x="163.05" y="-14.3" font-family="Times,serif" font-size="14.00">LINKED</text>
+</g>
+<!-- LINK&#45;&gt;LINKED -->
+<g id="edge2" class="edge">
+<title>LINK&#45;&gt;LINKED</title>
+<path fill="none" stroke="black" d="M215.91,-212.16C228.41,-206.73 241.82,-198.38 249.05,-186 262.94,-162.19 286.48,-114.14 245.05,-54 237.77,-43.44 226.61,-36.05 214.85,-30.88"/>
+<polygon fill="black" stroke="black" points="215.94,-27.55 205.35,-27.2 213.41,-34.08 215.94,-27.55"/>
+<text text-anchor="middle" x="304.55" y="-116.3" font-family="Times,serif" font-size="14.00">datalinker</text>
+</g>
+<!-- ERROR -->
+<g id="node4" class="node">
+<title>ERROR</title>
+<ellipse fill="none" stroke="black" cx="399.05" cy="-120" rx="45.49" ry="18"/>
+<text text-anchor="middle" x="399.05" y="-116.3" font-family="Times,serif" font-size="14.00">ERROR</text>
+</g>
+<!-- LINK&#45;&gt;ERROR -->
+<g id="edge3" class="edge">
+<title>LINK&#45;&gt;ERROR</title>
+<path fill="none" stroke="black" d="M216.82,-212.72C235.07,-206.87 258.41,-197.94 277.05,-186 293.19,-175.65 291.88,-166.32 308.05,-156 321.86,-147.18 338.23,-140.03 353.26,-134.54"/>
+<polygon fill="black" stroke="black" points="354.61,-137.78 362.9,-131.18 352.31,-131.17 354.61,-137.78"/>
+<text text-anchor="middle" x="344.55" y="-167.3" font-family="Times,serif" font-size="14.00">datalinker</text>
+</g>
+<!-- UNLINK -->
+<g id="node5" class="node">
+<title>UNLINK</title>
+<ellipse fill="none" stroke="black" cx="50.05" cy="-120" rx="50.09" ry="18"/>
+<text text-anchor="middle" x="50.05" y="-116.3" font-family="Times,serif" font-size="14.00">UNLINK</text>
+</g>
+<!-- LINK&#45;&gt;UNLINK -->
+<g id="edge4" class="edge">
+<title>LINK&#45;&gt;UNLINK</title>
+<path fill="none" stroke="black" d="M174.15,-205.03C169.38,-199.07 163.94,-192.25 159.05,-186 148.69,-172.77 149.4,-166.19 136.05,-156 124.7,-147.35 110.92,-140.49 97.74,-135.23"/>
+<polygon fill="black" stroke="black" points="98.89,-131.92 88.3,-131.67 96.42,-138.47 98.89,-131.92"/>
+<text text-anchor="middle" x="204.05" y="-167.3" font-family="Times,serif" font-size="14.00">unlink (SQL)</text>
+</g>
+<!-- LINKED&#45;&gt;UNLINK -->
+<g id="edge6" class="edge">
+<title>LINKED&#45;&gt;UNLINK</title>
+<path fill="none" stroke="black" d="M115.05,-21.41C91.84,-25.28 65.86,-34.17 51.05,-54 43.08,-64.67 42.24,-79.3 43.65,-91.99"/>
+<polygon fill="black" stroke="black" points="40.23,-92.73 45.26,-102.06 47.14,-91.63 40.23,-92.73"/>
+<text text-anchor="middle" x="96.05" y="-65.3" font-family="Times,serif" font-size="14.00">unlink (SQL)</text>
+</g>
+<!-- ERROR&#45;&gt;o -->
+<g id="edge7" class="edge">
+<title>ERROR&#45;&gt;o</title>
+<path fill="none" stroke="black" d="M397.86,-138.11C394.52,-172.37 381.9,-249.41 335.05,-288 300.58,-316.38 247.18,-322.58 214.54,-323.5"/>
+<polygon fill="black" stroke="black" points="214.28,-320 204.32,-323.63 214.37,-327 214.28,-320"/>
+<text text-anchor="middle" x="429.05" y="-218.3" font-family="Times,serif" font-size="14.00">unlink (SQL)</text>
+</g>
+<!-- UNLINK&#45;&gt;o -->
+<g id="edge10" class="edge">
+<title>UNLINK&#45;&gt;o</title>
+<path fill="none" stroke="black" d="M41.72,-138.05C39.41,-143.64 37.21,-149.96 36.05,-156 33.52,-169.09 32.26,-173.21 36.05,-186 44.16,-213.43 51.85,-218.79 71.05,-240 97.71,-269.46 136.46,-294.76 161.46,-309.44"/>
+<polygon fill="black" stroke="black" points="159.9,-312.58 170.31,-314.53 163.39,-306.51 159.9,-312.58"/>
+<text text-anchor="middle" x="107.55" y="-218.3" font-family="Times,serif" font-size="14.00">datalinker</text>
+</g>
+<!-- UNLINK&#45;&gt;LINK -->
+<g id="edge8" class="edge">
+<title>UNLINK&#45;&gt;LINK</title>
+<path fill="none" stroke="black" d="M43.65,-138.05C39.48,-152.36 36.55,-172.55 47.05,-186 53.18,-193.86 105.87,-205.49 144.81,-213.15"/>
+<polygon fill="black" stroke="black" points="144.4,-216.64 154.88,-215.11 145.73,-209.77 144.4,-216.64"/>
+<text text-anchor="middle" x="89.55" y="-174.8" font-family="Times,serif" font-size="14.00">link, new</text>
+<text text-anchor="middle" x="89.55" y="-159.8" font-family="Times,serif" font-size="14.00">token (SQL)</text>
+</g>
+<!-- UNLINK&#45;&gt;LINKED -->
+<g id="edge9" class="edge">
+<title>UNLINK&#45;&gt;LINKED</title>
+<path fill="none" stroke="black" d="M93.43,-110.65C110.21,-105.48 128.39,-97.19 141.05,-84 150.94,-73.69 156.39,-58.78 159.39,-45.83"/>
+<polygon fill="black" stroke="black" points="162.83,-46.48 161.31,-36 155.96,-45.14 162.83,-46.48"/>
+<text text-anchor="middle" x="198.55" y="-72.8" font-family="Times,serif" font-size="14.00">link, same</text>
+<text text-anchor="middle" x="198.55" y="-57.8" font-family="Times,serif" font-size="14.00">token (SQL)</text>
+</g>
+</g>
 </svg>

@@ -4,7 +4,7 @@ Transactional semantics
 =======================
 
 Note that synchronizing things between transactional environment like SQL 
-and external non-transactional environment poses certrain challenges. 
+and external non-transactional environment poses certain challenges. 
 Care must be taken when accessing external resources such as web sites from
 within the transactional environment of SQL, as such resources normally do not 
 behave transactionaly and do not provide rollback capabilities.
@@ -17,6 +17,35 @@ by postgres (or, with `dlurlpathwrite()`, by an external application).
 The datalinker then replaces old files with new ones, which on unix is a fast atomic operation (`rename()`).
 This is somewhat analogous to the way MVCC rows are created in postgres itself. This applies to functions
 `datalink.write()`, `datalink.write_text()`, `dlreplacecontent()` and `dlurlpathwrite()`.
+
+Unlike in DB2, where the Data Links File Manager takes part in the transaction itself (two-phase commit),
+the datalinker applies the changes *after* the transaction has committed. So:
+
+- errors found by the datalinker (for example a file which was replaced by a symbolic link meanwhile)
+  cannot roll back the transaction. The file then goes into state `ERROR`, shown in the `err`
+  column of `datalink.linked_files`. The database checks what it can in advance, to raise
+  errors before the commit.
+- for a short time after the commit the files are not changed yet. Use `datalink.commit()`
+  (see below) to wait for the datalinker.
+- if the datalinker is not running, the changes are applied when it runs again.
+
+Concurrency
+-----------
+
+A new version of a file is written as a separate file (copy on write), and put in place of
+the linked file in one step, after the transaction which links it has committed. So:
+
+- readers are never blocked, and always see a complete version of the file: the old one until
+  the datalinker has put the new one in place, and the new one after that. A file opened before
+  that keeps reading the old version.
+- two transactions which update the same datalink are serialized by the row lock, like any
+  other update. The second one sees the datalink of the first one after it has committed
+  (or fails with a serialization error with REPEATABLE READ).
+- `dlurlpathwrite()` allows only one write of a file at a time: while a write token for the file is
+  unfinished, another call fails (HW308), and a datalink value read before the file was replaced
+  is refused (HW309). So an update cannot silently overwrite another one (a *lost update*).
+  Other ways of writing a new version (`datalink.write_text(datalink, ...)`, `dlreplacecontent()`)
+  do not check this yet.
 
 
 Postgres and datalinker

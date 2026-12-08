@@ -69,6 +69,43 @@ of its last version.
 The datalinker does not delete backup files and recovery copies, also not when the file is
 unlinked.
 
+Restoring the database
+----------------------
+
+The datalinker keeps the files in step with the database as it goes. When the database is
+restored from a backup, or recovered to an earlier point in time, the files are not restored with it:
+they stay as they were when the database was lost. There is no utility to bring them in step again
+(such as RECONCILE in DB2), so check them as follows.
+
+Before restoring the database, stop the datalinker (`dlfs stop`), so that it does not act on the
+restored state before you have checked it. Then, after the restore:
+
+* Files linked after the restore point are not in `datalink.dl_linked_files`, but are still
+  owned by `postgres` and immutable. Find them with `lsattr -R` (an `i` in the flags) below the prefixes.
+  Link them again, or release them with `chattr -i` and `chown` (their original owners are
+  recorded only in the lost part of the database).
+
+* Files unlinked after the restore point are in `datalink.dl_linked_files`, but are no longer
+  protected (or, with ON UNLINK DELETE, deleted). Unlink and link them again. With ON UNLINK DELETE,
+  unlinking deletes the file, so first set `on_unlink` of the column to `RESTORE` in `datalink.columns`.
+
+* Files replaced by a new version after the restore point have another version than the one
+  the database refers to. They can be found by their address (device and inode), which is recorded
+  when the file is linked:
+
+      mydb=# select lf.path, lf.state
+               from datalink.dl_linked_files lf
+               left join lateral datalink.stat(lf.path) s on true
+              where s.inode is null
+                 or lf.address <> array[s.dev::text, s.inode::text];
+
+  With RECOVERY YES, the version the database refers to is still there as `path#token`
+  (backups and recovery copies are not deleted), and can be put back by linking the datalink with
+  its token again: set the datalink to null, commit, and set it to `dlvalue('path#token')`, as
+  described above (with ON UNLINK DELETE, change `on_unlink` first, as above).
+
+Then start the datalinker again (`dlfs start`).
+
 On unlink
 ---------
 

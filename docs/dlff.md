@@ -6,9 +6,9 @@ Datalink File Filter
 Datalink File Filter (DLFF) component authorizes access to files linked with `READ ACCESS DB` 
 and/or `WRITE ACCESS ADMIN` or `TOKEN` link control options.
 
-For `READ ACCESS DB` datalinks, SQL functions `DLURLCOMPLETE()` and `DLURLPATH()` will produce addresses with embeded *read access token*.
+For `READ ACCESS DB` datalinks, SQL functions `DLURLCOMPLETE()` and `DLURLPATH()` will produce addresses with embedded *read access token*.
 
-For `WRITE ACCESS ADMIN` or `TOKEN` datalinks, SQL function `DLURLPATHWRITE()` will produce addresses with embeded *write access token*.
+For `WRITE ACCESS ADMIN` or `TOKEN` datalinks, SQL function `DLURLPATHWRITE()` will produce addresses with embedded *write access token*.
 
 These addresses are in turn used by the SQL function `datalink.dl_authorize()` to authorize access to the file. This function is then used by the various front-ends.
 
@@ -34,6 +34,50 @@ This is implemented as a FUSE filesystem and provides read and write support.
     (1 row)
 
     $ cat '/dlfs/var/www/datalink/738a74c2-4126-4350-947b-e9f0c0735411~test1.txt'
+
+The file system is `pg_dlfuse`, mounted on `/dlfs`. It mirrors the root directory: `/dlfs/var/www/datalink/`
+is `/var/www/datalink/`. It runs as user `postgres`, and asks the database, with `datalink.dl_authorize()`,
+for each file opened:
+
+- a file can only be opened, or its attributes seen, with a valid token in its name. Directories can be
+  reached without a token, so that the files in them can be reached, but they cannot be listed.
+- only regular files and directories are shown; symbolic links are not followed.
+
+### Writing
+
+Writing works with paths made by `DLURLPATHWRITE()`, which contain a *write token*
+(see [`dlurlpathwrite()`](functions.md#user-content-dlurlpathwrite-datalink---time_to_live-interval----text)):
+
+    mydb=> select dlurlpathwrite(link) from t;
+                                 dlurlpathwrite
+    -------------------------------------------------------------------------
+     /dlfs/var/www/datalink/3841b151-332c-4933-aa8c-05c4a5e6cb4b~test1.txt
+
+    $ /usr/games/fortune > /dlfs/var/www/datalink/3841b151-332c-4933-aa8c-05c4a5e6cb4b~test1.txt
+
+- What is written is the new copy of the file, not the linked file, which stays unchanged until
+  the new copy is linked with `DLNEWCOPY()`.
+- A write token can be used to open the file for writing *once*. While it is open, the file can be
+  written through that open file (also with several `write()` calls, `O_APPEND` or `O_TRUNC`).
+  To write again, get a new path with `DLURLPATHWRITE()`.
+- When the file is opened for writing, its write permissions are removed, so that it cannot be
+  opened for writing again by other means.
+- Only regular files with no other hard links are written. `O_TRUNC` is applied only after that check.
+- A write token with a time to live must be used before it expires. Once in use, it stays valid
+  until `DLNEWCOPY()` or `DLPREVIOUSCOPY()`. Unfinished write tokens are listed in
+  `datalink.updates_in_progress`.
+
+### Running pg_dlfuse
+
+`pg_dlfuse` is started as a service, with the unit `pg_dlfuse.service`:
+
+    % systemctl enable --now pg_dlfuse
+
+or with `dlfs`. It is started as `root`, and then runs as `postgres`. It always runs in the
+foreground with the option `allow_other`, so that all users can use it; the only argument is
+the mount point, by default `/dlfs`, and `-o` options for libfuse. It connects to the database
+service `pg_datalink` (see [Configuration](configuration.md)).
+It warns at startup when hard links are not protected (`fs.protected_hardlinks` is not 1).
 
 SQL file functions
 ------------------
@@ -75,8 +119,9 @@ dlcat
 
 This is similar to `cat` UNIX shell command, but it works with filenames with embedded read tokens.
 It will print the contents of the file(s) to standard output. 
-It is a SUID/SGID command (with www-data:www-data), which accesses the files and database pretending to
-be a web server.
+It is a SUID/SGID command (installed as `postgres:postgres`), so that it can read files linked with
+READ ACCESS DB given a valid read token. Other files are read with the caller's own privileges,
+just like with `cat`.
 
 This can be used with filenames provided by `DLURLPATH()` SQL function. 
 

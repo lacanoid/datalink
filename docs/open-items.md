@@ -13,6 +13,10 @@ Security
   Linking with WRITE ACCESS FS still needs no privilege; the datalinker does
   not change those files. Maybe also require that the file's OS owner
   matches the role (ident) unless granted.
+- **`datalink.stat()` is executable by everyone.** It runs as the database
+  server's OS user (plperlu), for any path, so any role can find out whether
+  a file exists anywhere, its size, owner and times. Restrict it (e.g. to
+  prefixes, or to SELECT privilege on the directory)?
 - **Renaming directories breaks INTEGRITY ALL.** Linked files are immutable,
   but the directories they are in are not: their owner can rename or move a
   directory, and the linked files with it. DB2's file system filter refuses
@@ -111,34 +115,6 @@ Tests and packaging
 Documentation
 -------------
 
-Suggestions from a review of `docs/`, not applied yet:
-
-- `docs/security.md`: only database privileges; nothing about the
-  datalinker running as root, prefixes, symlinks, hard links
-  (`fs.protected_hardlinks`), tokens as credentials, token masking, SUID
-  bits, `dlcat`, `pg_dlfuse`.
-- `docs/configuration.md`: view is `datalink.directory`, not `directories`;
-  empty "datalinker options" section; prefix file format; GUC
-  `datalink.curl_ssh_known_hosts`.
-- `docs/errors.md`: no datalinker errors (NO TOKEN, SYMLINK, HARDLINK,
-  PREFIX, NO BACKUP, COPY EXISTS, BAD OWNER, ...), no 57050.
-- `docs/dlff.md`: FUSE write behaviour (token used once, file made read-only,
-  only regular files without other hard links), `pg_dlfuse.service`.
-- `docs/datalinker_states.gv`: missing ERROR → UNLINK.
-- `docs/access.md`: broken link `(Datalink File Filter)[dlff.md]`.
-- `docs/caveats.md` or `docs/access.md`: a table of the standard's syntax
-  (READ PERMISSION FS | DB, WRITE PERMISSION FS | BLOCKED | ADMIN
-  [NOT] REQUIRING TOKEN FOR UPDATE) next to ours (READ ACCESS, WRITE ACCESS
-  FS | BLOCKED | ADMIN | TOKEN), so DB2 users find their way.
-- `docs/caveats.md`: DLREPLACECONTENT takes any URL as the source (also from
-  the web); the standard only allows the target's name plus a suffix of up to
-  20 characters. Tokens are embedded in paths with `~` (`;`, `,`, `_`, `:`
-  and `@` are accepted too), DB2 uses `;`.
-- `docs/recovery.md`: point-in-time recovery of the database and the files
-  (what to do after restoring the database, see Reconcile).
-- `docs/transactions.md`: we apply changes after the commit (two stages);
-  DB2's file manager takes part in the transaction itself.
-- `docs/transactions.md`: concurrency: copy on write, readers are not
-  blocked, what happens with concurrent writers (see Lost updates).
-- Typos: "deamon", "potentionally", "certrain", "beeing", "commited",
-  "authetication", "inludes".
+- The hint "Is is suggested that pg_datalinker is running" (DATALINK WARNING -
+  datalinker recommended) has a typo; fixing it changes many expected test
+  outputs.

@@ -1,9 +1,15 @@
 digraph G {
+  // states of files in datalink.dl_linked_files
+  // labels: SQL = done in the database, datalinker = done by pg_datalinker
   o [shape=circle label=""]
-  LINK -> ERROR;
-  LINK -> LINKED;
-  LINKED -> UNLINK;
-  UNLINK -> LINK [label="UPDATE"];
-  o -> LINK [label="INSERT"];
-  UNLINK -> o [label="DELETE"]
+  o -> LINK [label="link (SQL)"];
+  LINK -> LINKED [label="datalinker"];
+  LINK -> ERROR [label="datalinker"];
+  LINK -> UNLINK [label="unlink (SQL)"];
+  LINK -> o [label="unlink, not\nlinked yet (SQL)"];
+  LINKED -> UNLINK [label="unlink (SQL)"];
+  ERROR -> o [label="unlink (SQL)"];
+  UNLINK -> LINK [label="link, new\ntoken (SQL)"];
+  UNLINK -> LINKED [label="link, same\ntoken (SQL)"];
+  UNLINK -> o [label="datalinker"];
 }

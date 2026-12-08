@@ -552,7 +552,7 @@ When parameter `persistent` is nonzero, then created file will be permanent, oth
 User must have CREATE privilege on the directory.
 
 #### datalink.write_text( datalink , content text [ , persistent integer ] ) → datalink
-Write datalink contents as text. New version of file is created and then old file is replaced by the datalinker when transaction is commited.
+Write datalink contents as text. New version of file is created and then old file is replaced by the datalinker when transaction is committed.
 
 This is typically used in INSERT or UPDATE statements.
 
@@ -579,7 +579,7 @@ When parameter `persistent` is nonzero, then created file will be permanent, oth
 User must have CREATE privilege on the directory.
 
 #### datalink.write( datalink , content bytea [ , persistent integer ] ) → datalink
-Write datalink contents as binary. New version of file is created and then old file is replaced by the datalinker when transaction is commited.
+Write datalink contents as binary. New version of file is created and then old file is replaced by the datalinker when transaction is committed.
 
 This is typically used in UPDATE statements.
 
@@ -598,6 +598,31 @@ Return file size in bytes.
 
 #### datalink.has_updated( datalink ) → integer
 Returns whether linked file has changed since it was linked. This makes sense only for INTEGRITY ALL WRITE ACCESS FS datalinks.
+
+#### datalink.stat( file_path ) → record
+#### datalink.stat( datalink ) → record
+Returns file information from `lstat(2)`: `dev`, `inode`, `mode` (permission bits), `typ` (file type as shown
+by `ls -l`: `-` for files, `d` for directories, `l` for symbolic links...), `nlink`, `uid`, `gid`, `rdev`, `size`,
+`atime`, `mtime`, `ctime` (in seconds since 1970), `blksize` and `blocks`. Returns null if the file does not exist.
+Symbolic links are not followed.
+
+    mydb=> select typ, size, to_timestamp(mtime) from datalink.stat('/var/www/datalink/test1.txt');
+     typ | size |      to_timestamp
+    -----+------+------------------------
+     -   |   12 | 2026-12-07 21:50:00+00
+    (1 row)
+
+#### datalink.revisions( file_path ) → table (rev, ctime, link)
+#### datalink.revisions( datalink ) → table (rev, ctime, link)
+Lists the versions of a file kept as backups and recovery copies (`file#token`, see [Recovery](recovery.md)),
+newest first: `rev` is -1 for the newest, -2 for the one before and so on, `ctime` is the time of the version,
+and `link` a datalink with its token, which can be linked to put this version back in place.
+This lists the file's directory, which needs the privileges of `pg_ls_dir()`.
+
+    mydb=> select rev, ctime, link from datalink.revisions('/var/www/datalink/test1.txt');
+
+#### datalink.revision( datalink [ , revision integer ] ) → datalink
+Returns the datalink of one version from `datalink.revisions()`, by default the newest (-1).
 
 (In)compatibility functions
 ---------------------------

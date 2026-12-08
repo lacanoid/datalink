@@ -160,7 +160,7 @@ Each message is a line `WHAT:data`. Always logged are:
 - `RETRY` - a link interrupted earlier is done again
 - `BACKUP` - a backup copy is made
 - `PURGE` - a file from postgres is purged (kind and state of its transaction, path)
-- `WARNING:...` and `ERROR:...`
+- `WARNING:...` and `ERROR:...` (see [Errors](errors.md#user-content-datalinker-errors))
 
 With `-v`, each step is logged as well: `CHOWN`, `CHMOD`, `CHATTR`, `DELETE`, `REPLACE`, `RECOVER`,
 `KEEP` (a file not purged), `SYS` (a command run), and stack traces with some errors.
