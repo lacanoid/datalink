@@ -80,8 +80,11 @@ PgConf Asia 2019 talk) and other implementations:
   point in time recovery window). Either would keep disks from filling up.
   Proposal: the number of versions to keep (NULL = unlimited) is copied into
   `dl_linked_files` when a file is linked, from the first of: the column
-  (`attfdwoptions`, not dumped by `pg_dump` for tables), the directory
-  (`diroptions`, e.g. `keep=5`, or a new column), a GUC (`datalink.keep`).
+  (open: `attfdwoptions` is not dumped for tables; `attoptions` is dumped,
+  but restoring it fails, as `keep` is not a known option), the directory
+  (`keep=5` in `diroptions`), the database's `datalink.keep` (only as set
+  with `ALTER DATABASE ... SET`, from `pg_db_role_setting`; a session's `SET`
+  is ignored).
 - **Backups on the same file system.** Our backups are next to the files
   (`path#token`), so a lost disk loses both. An optional archive directory
   (on another file system) or archive command?
