@@ -10,7 +10,12 @@ For `READ ACCESS DB` datalinks, SQL functions `DLURLCOMPLETE()` and `DLURLPATH()
 
 For `WRITE ACCESS ADMIN` or `TOKEN` datalinks, SQL function `DLURLPATHWRITE()` will produce addresses with embedded *write access token*.
 
-These addresses are in turn used by the SQL function `datalink.dl_authorize()` to authorize access to the file. This function is then used by the various front-ends.
+These addresses are in turn used by the SQL function `datalink.dl_authorize()` to authorize access to the file. This function is then used by the various front-ends:
+
+- the file system `pg_dlfuse`, mounted on `/dlfs`, for reading and writing files with any program.
+  This is the preferred way.
+- the Apache web server module, for reading files over the web.
+- `dlcat`, a stopgap for reading files where `/dlfs` is not available.
 
 Firstly, let us make some datalinks:
 
@@ -117,7 +122,10 @@ You will probably want to eventually set `dirurl` to a fully qualified URL for y
 dlcat
 -----
 
-This is similar to `cat` UNIX shell command, but it works with filenames with embedded read tokens.
+`dlcat` is a stopgap for systems where `pg_dlfuse` cannot be used: it only reads, and only
+through itself, so other programs cannot open the files. Use `/dlfs` where possible.
+
+It is similar to `cat` UNIX shell command, but it works with filenames with embedded read tokens.
 It will print the contents of the file(s) to standard output. 
 It is a SUID/SGID command (installed as `postgres:postgres`), so that it can read files linked with
 READ ACCESS DB given a valid read token. Other files are read with the caller's own privileges,

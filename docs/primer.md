@@ -45,15 +45,17 @@ read, change, rename or delete it:
     % cat /var/www/datalink/greeting.txt
     cat: /var/www/datalink/greeting.txt: Permission denied
 
-Who can select the datalink gets a path with a read token, which works with `dlcat`
-(and through `/dlfs` and the web server, see [Datalink File Filter](dlff.md)):
+Who can select the datalink gets a path with a read token, which can be read through the
+file system `/dlfs` (see [Datalink File Filter](dlff.md)):
 
     mydb=# select dlurlpath(file) from docs;
                                     dlurlpath
     --------------------------------------------------------------------------
      /dlfs/var/www/datalink/8d3ca282-ae0a-4e33-aac1-24f897f5dfe4~greeting.txt
-    % dlcat /dlfs/var/www/datalink/8d3ca282-ae0a-4e33-aac1-24f897f5dfe4~greeting.txt
+    % cat /dlfs/var/www/datalink/8d3ca282-ae0a-4e33-aac1-24f897f5dfe4~greeting.txt
     Hello world
+
+(Where `/dlfs` is not available, `dlcat` can be used instead of `cat`.)
 
 Read and write the file from SQL. A new version replaces the old one when the
 transaction commits; the old one is kept (RECOVERY YES):

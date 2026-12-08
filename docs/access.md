@@ -45,13 +45,14 @@ One can read such files with the use of `datalink.read_text()` SQL function.
 
 Read access can be further filtered with the use of [Datalink File Filter](dlff.md).
 
+The file system `/dlfs` (`pg_dlfuse`) gives access to such files by paths containing
+read access tokens, made with the `DLURLPATH` function, for any program.
+
 Also provided is a mod-perl handler for apache web server, which authenticates
 access for filenames containing read access tokens. This lets you make links to
 your files with the `DLURLCOMPLETE` function.
 
-Also provided is a `dlcat` shell command, which authenticates 
-access for filenames containing read access tokens. This lets you access
-the content of files with the help of `DLURLPATH` function.
+Where `/dlfs` is not available, the `dlcat` shell command can read such files instead.
 
 Link control options and the SQL standard
 -----------------------------------------
