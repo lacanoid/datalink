@@ -114,7 +114,7 @@ File access with tokens
 
 The [Datalink File Filter](dlff.md) programs authorize each access with `datalink.dl_authorize()`:
 
-- `pg_dlfuse` (the file system mounted on `/dlfs`) runs as `postgres`. A file can only be opened
+- `pg_dlfuse` (the file system mounted on `/dlfs`) is started by root and runs as `postgres`. A file can only be opened
   with a valid token in its name; directories can be listed without one, to be able to reach the files.
   It does not follow symbolic links, shows only regular files and directories, and only writes files
   which have no other hard links.

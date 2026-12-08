@@ -65,6 +65,8 @@ Version 0.26
 - `dlcat` (setuid postgres) reads files without a read token with the caller's own privileges. Before, any local user could read any file readable by postgres with it, such as the database files
 - `dlcat` and `pg_dlfuse` (both installed setuid postgres) start from an empty environment. Before, a local user could make them connect to a database of their own (`PGHOST`, `PGSERVICEFILE`, ...) whose `dl_authorize()` allows any path, and so read any file readable by postgres
 - `dlfs save` writes `/etc/postgresql-common/dl_directory` itself, no longer through `/tmp`, where another user could have changed the directory privileges it holds
+- `pg_dlfuse` is no longer installed setuid postgres: it is started by root and switches to postgres itself
+- `datalink.directory` shows each prefix also when directories below it have entries. Before, such a prefix was missing, so privileges could not be granted on it and files directly in it had no directory
 - view `datalink.updates_in_progress` lists write tokens which are not finished (a role sees its own, superusers all), and function `datalink.cancel_update(path [, token])` cancels them, so that the datalinker deletes their new copies
 
 Version 0.25

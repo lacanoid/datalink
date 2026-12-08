@@ -3151,8 +3151,9 @@ create table dl_directory (
        dirlink    datalink(1) not null
 );
 
+-- each prefix (with its own entry, if any), and the entries below prefixes
 create view directory as
-select coalesce(dirpath,prefix) as dirpath,
+select coalesce(dir.dirpath::text,dp.prefix) as dirpath,
        dirname,        
        dirowner,
        diracl,
@@ -3160,7 +3161,20 @@ select coalesce(dirpath,prefix) as dirpath,
        dirurl,
        diroptions
   from dl_prfx dp
-  left join dl_directory dir on (starts_with(dir.dirpath::text,dp.prefix::text))
+  left join dl_directory dir on (dir.dirpath::text = dp.prefix)
+ where dp.prefix like '/%/'
+union all
+select dirpath::text,
+       dirname,        
+       dirowner,
+       diracl,
+       dirlco,
+       dirurl,
+       diroptions
+  from dl_directory dir
+ where exists (select from dl_prfx dp
+                where dp.prefix like '/%/' and starts_with(dir.dirpath::text,dp.prefix))
+   and not exists (select from dl_prfx dp where dp.prefix = dir.dirpath::text)
 ;
 COMMENT ON VIEW directory 
      IS 'Configured datalink file system directories, updatable';
