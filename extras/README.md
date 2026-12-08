@@ -35,3 +35,8 @@ curl_response_codes
 -------------------
 Uses datalink and html_tidy to get a list of CURL response codes from https://curl.se/libcurl/c/libcurl-errors.html 
 then adds them to `datalink.http_response_codes`.
+
+wget
+----
+`wget.pl`: a Perl function to archive web pages with `wget`, removed from `pg_datalinker`,
+where it was not used. Not complete; kept for later.

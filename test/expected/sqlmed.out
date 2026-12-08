@@ -152,7 +152,7 @@ ERROR:  DATALINK EXCEPTION - external file already linked
 DETAIL:  from public.med.link as '/var/www/datalink/installcheck/test1.txt'
 CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 112 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
-PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 87 at PERFORM
+PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 78 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
 -- 15.3 Effect of replacing rows in base tables
 update med set link = dlvalue('file:///var/www/datalink/installcheck/utf8.txt'); -- ok
@@ -180,7 +180,7 @@ ERROR:  DATALINK EXCEPTION - external file already linked
 DETAIL:  from public.med.link as '/var/www/datalink/installcheck/test4.txt'
 CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 112 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
-PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 87 at PERFORM
+PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 78 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
 delete from med;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
@@ -200,7 +200,7 @@ set datalink.relax = 'm';
 insert into med (link) values (dlvalue('file:///var/www/datalink/installcheck/test1.txt')); -- ok
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test1.txt
 update med set link = dlnewcopy('file:///var/www/datalink/installcheck/test1.txt'); -- err
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
@@ -212,7 +212,7 @@ update med set link = dlnewcopy(link); -- ok
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test1.txt
 --
 -- case 1.b.ii.2.B invalid write permission for update
@@ -235,13 +235,13 @@ update med set link = dlvalue('file:///var/www/datalink/installcheck/utf8.txt');
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/utf8.txt
 update med set link = dlnewcopy('file:///var/www/datalink/installcheck/utf8.txt'); -- ok
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/utf8.txt
 reset datalink.relax;
 drop table med;
@@ -261,7 +261,7 @@ set datalink.relax = 'm';
 insert into l values (dlvalue('/var/www/datalink/installcheck/utf8.txt'));
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/utf8.txt
 select substr(link) from l;
             substr             
@@ -280,7 +280,7 @@ DETAIL:  Extension dblink is needed for automatic delete of files from aborted t
 HINT:  Install dblink extension
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker is needed to purge files created from aborted transactions
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
                   dlurlpathwrite1                  
 ---------------------------------------------------
  /dlfs/var/www/datalink/installcheck/xxxx~utf8.txt
@@ -293,7 +293,7 @@ DETAIL:  Extension dblink is needed for automatic delete of files from aborted t
 HINT:  Install dblink extension
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker is needed to purge files created from aborted transactions
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 \set VERBOSITY terse
 select dlurlpathwrite(link) from l; -- err, write in progress
 ERROR:  DATALINK EXCEPTION - write in progress
@@ -310,7 +310,7 @@ DETAIL:  Extension dblink is needed for automatic delete of files from aborted t
 HINT:  Install dblink extension
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker is needed to purge files created from aborted transactions
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
  length 
 --------
      81
@@ -340,7 +340,7 @@ DETAIL:  Extension dblink is needed for automatic delete of files from aborted t
 HINT:  Install dblink extension
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker is needed to purge files created from aborted transactions
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
                   dlurlpathwrite2                  
 ---------------------------------------------------
  /dlfs/var/www/datalink/installcheck/xxxx~utf8.txt
@@ -356,7 +356,7 @@ NOTICE:  DATALINK DDL:TRIGGER on public.l
 insert into l values (dlvalue('installcheck/utf8.txt','www'));
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/utf8.txt
 select substr(link) from l;
             substr             
@@ -375,7 +375,7 @@ DETAIL:  Extension dblink is needed for automatic delete of files from aborted t
 HINT:  Install dblink extension
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker is needed to purge files created from aborted transactions
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
                   dlurlpathwrite1                  
 ---------------------------------------------------
  /dlfs/var/www/datalink/installcheck/xxxx~utf8.txt

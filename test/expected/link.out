@@ -17,7 +17,7 @@ DETAIL:  unknown path prefix for "/etc/passwd"
 HINT:  run "dlfs add" to add prefixes
 CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 18 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
-PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 87 at PERFORM
+PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 78 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
 insert into sample_datalinks4 (link)
 values (dlvalue('/var/www/datalink/installcheck/test1.txt','FS','Sample file datalink 2'));
@@ -40,7 +40,7 @@ DETAIL:  unknown path prefix for "/etc/hosts"
 HINT:  run "dlfs add" to add prefixes
 CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 18 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
-PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 87 at PERFORM
+PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 78 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
 insert into sample_datalinks4 (link)
 values (dlvalue('/var/www/datalink/installcheck/utf8.txt','FS','Sample file datalink 4'));
@@ -86,7 +86,7 @@ DETAIL:  unknown path prefix for "/etc/passwd"
 HINT:  run "dlfs add" to add prefixes
 CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 18 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
-PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 87 at PERFORM
+PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 78 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
 insert into sample_datalinks5 (link)
 values (dlvalue('/var/www/datalink/installcheck/test1.txt','FS','Sample file datalink'));
@@ -242,7 +242,7 @@ set datalink.relax = 'm';
 insert into my_table4 values (dlvalue('/var/www/datalink/installcheck/test4.txt'));
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 ERROR:  DATALINK EXCEPTION - DELETE permission denied on directory 
 PATH:  /var/www/datalink/installcheck/test4.txt
 ROLE:  root
@@ -250,30 +250,30 @@ DETAIL:  delete permission for table owner is required on directory
 HINT:  add appropriate entry in table datalink.access
 CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 66 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
-PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 87 at PERFORM
+PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 78 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
 insert into my_table4 values (dlvalue('/etc/issue'));
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 ERROR:  DATALINK EXCEPTION - referenced file not valid
 DETAIL:  unknown path prefix for "/etc/issue"
 HINT:  run "dlfs add" to add prefixes
 CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 18 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
-PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 87 at PERFORM
+PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 78 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
 insert into datalink.access values ('/var/www/datalink/','DELETE',current_role::regrole);
 insert into my_table4 values (dlvalue('/var/www/datalink/installcheck/test1.txt'));
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test1.txt
 update datalink.columns set write_access='ADMIN',recovery='NO',on_unlink='RESTORE' where table_name='my_table4';
 update datalink.columns set write_access='ADMIN',recovery='YES',on_unlink='RESTORE' where table_name='my_table4';
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 ERROR:  DATALINK EXCEPTION
 DETAIL:  Cannot change link control options; 1 non-null values present in column "link"
 HINT:  Perhaps you can "truncate public.my_table4"
@@ -294,7 +294,7 @@ insert into efiles1 values (dlvalue('/var/www/datalink/installcheck/test4.txt'))
 update datalink.columns set integrity = 'ALL' where table_name = 'efiles1'; -- err not local
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 ERROR:  DATALINK EXCEPTION - invalid datalink construction
 DETAIL:  column public.efiles1.file contains datalinks which reference non local files
 HINT:  make sure you are using a file: URL scheme
@@ -305,7 +305,7 @@ delete from efiles1 where not datalink.is_local(file);
 update datalink.columns set integrity = 'ALL' where table_name = 'efiles1'; -- err no token
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 ERROR:  DATALINK EXCEPTION - invalid datalink construction
 DETAIL:  column public.efiles1.file contains datalinks which are missing tokens
 HINT:  update them with DLPREVIOUSCOPY() to assign tokens
@@ -316,7 +316,7 @@ update efiles1 set file=dlpreviouscopy(file);
 update datalink.columns set integrity = 'ALL' where table_name = 'efiles1'; -- ok
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test1.txt
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test4.txt
 truncate efiles1;

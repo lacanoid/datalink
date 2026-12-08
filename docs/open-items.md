@@ -88,10 +88,10 @@ PgConf Asia 2019 talk) and other implementations:
   copy is still the linked one.
 
 
-- Statements after `main()` (`$|=1`, `our` initialisations such as `@wget`)
-  never run, as `main()` does not return.
-- Dead code: `wget()`, commented out blocks.
-- Option `-I` has no effect any more and could be removed.
+- Statements after `main()` in `pg_datalinker` (`$|=1`, `our`
+  initialisations such as `$dbmeta = {}`) never run, as `main()` does not
+  return.
+- Dead code: commented out blocks.
 
 From ROADMAP.md
 ---------------
@@ -138,10 +138,6 @@ Done: `pg_dlbackup` (database and linked files from one snapshot), the
 restore mode (`datalink.restore = on`, superusers only, for `pg_restore`),
 `pg_dlreconcile` (reports only). Open:
 
-- **`set_online()`** (offline files for dump and restore) is replaced by the
-  restore mode, and has a hole: while files are offline, a datalink to an
-  offline path is accepted from any table and column (`dl_datalink_ref()`),
-  taking over the file and its token. Remove it?
 - **Plain `pg_restore` without the restore mode** still leaves tables with
   linked files empty ("external file already linked"), and `pg_restore`
   only reports "errors ignored on restore".
@@ -189,10 +185,3 @@ Tests and packaging
 - `/usr/sbin/pg_dlfuse` (and `pg_datalinker`) are symlinks to `pg_wrapper`:
   copying a new binary over them overwrites `pg_wrapper` itself. Install into
   `/usr/lib/postgresql/*/bin/` instead.
-
-Documentation
--------------
-
-- The hint "Is is suggested that pg_datalinker is running" (DATALINK WARNING -
-  datalinker recommended) has a typo; fixing it changes many expected test
-  outputs.

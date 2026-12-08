@@ -474,7 +474,6 @@ create table dl_linked_files (
   lco dl_lco not null references datalink.link_control_options,
   attrelid regclass not null,
   attnum smallint not null,
-  online boolean not null default TRUE,
   address text[] unique,
   fstat jsonb,
   info jsonb,
@@ -511,20 +510,6 @@ comment on view linked_files
      is 'Currently linked files';
 
 grant select on linked_files to public;
---------------------------------------------------------------- ---------------
--- for backup and restore and upgrades
-CREATE OR REPLACE PROCEDURE set_online(boolean) 
-language plpgsql as $$
-begin
-  execute
-    'alter table datalink.dl_linked_files alter column online set default '||$1;
-  update datalink.dl_linked_files set online = $1
-   where online is distinct from $1;
-  return $1;
-end
-$$;
-COMMENT ON PROCEDURE set_online(boolean) 
-     IS 'Set datalink online status for dump/restore';
 
 --------------------------------------------------------------- ---------------
 
@@ -1498,15 +1483,6 @@ begin
   -- link file if needed
   if lco.integrity = 'ALL' and dlurlscheme($1)='FILE' then
       my_path := pg_catalog.dlurlpathonly(link);
-
-      -- check for offline files and put them online
-      update datalink.dl_linked_files set online = true
-      where path = my_path and online = false
-      returning token into my_token;
-      if found then
-        link := jsonb_set(link::jsonb,'{b}',to_jsonb(my_token));
-        return link; -- no actual linking needed
-      end if;
 
       -- check for delete permission
       my_token := (link::jsonb->>'b')::datalink.dl_token;
@@ -3589,7 +3565,7 @@ begin
      (retries > 0 and current_setting('datalink.relax',true) like any('{%m%,%*%}'))
   then raise warning 'DATALINK WARNING - datalinker recommended' 
        using errcode = '57050', detail = detail,
-                hint = 'Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?';
+                hint = 'It is suggested that pg_datalinker is running. Perhaps "dlfs start"?';
   else raise exception 'DATALINK EXCEPTION - datalinker required' 
        using errcode = '57050', detail = detail,
                 hint = 'Make sure that pg_datalinker is running. Perhaps "dlfs start"?';
