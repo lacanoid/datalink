@@ -11,6 +11,7 @@ use JSON;
 use Getopt::Std;
 use Fcntl qw(O_WRONLY O_CREAT O_EXCL);
 use Config::Tiny;
+use Cwd ();
 use FindBin qw($RealBin);
 our $json = JSON->new->allow_nonref;
 
@@ -346,6 +347,9 @@ sub config_add {
     $path =~ s|/+$||; if(!$path) {return}; $path="$path/";
     if($path) {
         if(! -d $path) { log_err("NOT DIR","Not a directory:$path"); return; }
+        if(my $d = postgres_dir($path)) {
+            log_err("POSTGRES","$path is in $d, a directory of postgres itself"); $tool_status = 1; return;
+        }
         for my $prefix (@{$config{prefix}}) {
             if($path eq $prefix) { log_err("PDUPE","Prefix already exists"); return; }
         }
@@ -386,6 +390,28 @@ sub config_del {
 }
 
 # number of files linked below a prefix, undef if the database cannot be reached
+# the directory of postgres itself (data directory, tablespaces, home of
+# postgres) a directory is in, if any. The datalinker ignores such prefixes.
+sub postgres_dir {
+    my ($path) = @_;
+    my @d = ((getpwnam('postgres'))[7]);
+    if(my $db = DBI->connect($config{dsn},undef,undef,{PrintError=>0,RaiseError=>0})) {
+        push @d, $db->selectrow_array(q{select current_setting('data_directory',true)});
+        push @d, @{ $db->selectcol_arrayref(q{select pg_tablespace_location(oid) from pg_tablespace}) || [] };
+        $db->disconnect;
+    }
+    my $r = Cwd::realpath($path) // return undef;
+    $r =~ s|/*$|/|;
+    for my $d (@d) {
+        next unless defined($d) && $d ne '';
+        my $rd = Cwd::realpath($d) // next;
+        $rd =~ s|/*$|/|;
+        next if $rd eq '/';
+        return $rd if rindex($r,$rd,0) == 0;
+    }
+    return undef;
+}
+
 sub linked_below {
     my ($path) = @_;
     my $db = DBI->connect($config{dsn},undef,undef,{PrintError=>0,RaiseError=>0})

@@ -109,6 +109,7 @@ Use WRITE ACCESS ADMIN or TOKEN to replace files.
 
 ### HW007 DATALINK EXCEPTION - referenced file not valid
 
+- the file is in a directory of postgres itself (the data directory or a tablespace).
 - the file is not below a prefix (`dlfs add`, see [Configuration](configuration.md)).
 - the file cannot be examined (stat failed).
 - the file is not a regular file. Directories cannot be linked; they can be referenced with
@@ -212,10 +213,12 @@ Errors marked *(logged only)* do not make the job fail.
 Paths:
 
 - `PREFIX` - the path is not below a prefix in `pg_datalinker.prefix`, or the prefix directory
-  cannot be reached. At startup: a line of the prefix file is not a usable prefix, or no prefix is
-  usable *(logged only)*.
+  cannot be reached. At startup: a line of the prefix file is not a usable prefix (also one in a
+  directory of postgres), or no prefix is usable *(logged only)*.
 - `SYMLINK` - the path is a symbolic link, or there is one in it below the prefix
   (also if one was put in place while the datalinker worked on it).
+- `POSTGRES` - the path is in a directory of postgres itself (data directory, `pg_wal`,
+  tablespaces, the home of the `postgres` user). Nothing there is touched.
 - `TYPE` - the file is neither a regular file nor a directory, or a part of the path is not a directory.
 - `DIRECTORY` - a directory is to be linked or backed up: only regular files are linked.
 - `CHARS` (`%` or `*` in the path), `RELATIVE` (not absolute, or `//`), `PARENT` (`..` in the path) -
@@ -234,8 +237,8 @@ Files:
 - `REPLACE`, `RECOVER` - the new copy could not be put in place (RECOVERY NO and YES).
 - `NO RECOVERY` - recovery is disabled (`$opt_R`), the file was not replaced.
 - `CHATTR` - the immutable flag could not be read, set or cleared.
-- `BAD OWNER` - a file to be deleted is not owned by `postgres` (it was not made by the database
-  or linked with READ ACCESS DB), or a saved owner cannot be parsed.
+- `BAD OWNER` - a file listed in `dl_new_files` is not owned by `postgres`, so it was not created
+  from SQL: it is left alone. Or a saved owner cannot be parsed.
 - `NO USER`, `NO GROUP` - the saved owner or group of a file no longer exists on the machine,
   so it is not restored *(logged only)*. `NO USER NAME`, `NO GROUP NAME` - when linking, the owner
   or group of a file has no name, so it will not be restored *(logged only)*.

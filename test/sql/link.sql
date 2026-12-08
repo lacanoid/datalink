@@ -152,5 +152,8 @@ create table dir_links ( link datalink(1) );
 insert into dir_links values (dlvalue('/var/www/datalink/installcheck/')); -- ok
 create table dir_links2 ( link datalink(2) );
 insert into dir_links2 values (dlvalue('/var/www/datalink/installcheck/')); -- err, a directory
+\set VERBOSITY terse
+insert into dir_links2 values (dlvalue(current_setting('data_directory')||'/PG_VERSION')); -- err, postgres
+\set VERBOSITY default
 drop table dir_links;
 drop table dir_links2;

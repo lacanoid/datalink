@@ -129,6 +129,7 @@ select p.pronamespace::regnamespace,p.oid::regprocedure,l.lanname,obj_descriptio
  datalink     | dl_file_new(file_path,"char",datalink,dl_token,timestamp with time zone,jsonb,whoami)        | plpgsql  | 
  datalink     | dl_file_unlink(file_path)                                                                    | plpgsql  | 
  datalink     | dl_newtoken()                                                                                | sql      | 
+ datalink     | dl_postgres_dir(file_path)                                                                   | sql      | 
  datalink     | dl_trigger_access()                                                                          | plpgsql  | 
  datalink     | dl_trigger_advice()                                                                          | sql      | 
  datalink     | dl_trigger_columns()                                                                         | plpgsql  | 
@@ -144,6 +145,6 @@ select p.pronamespace::regnamespace,p.oid::regprocedure,l.lanname,obj_descriptio
  datalink     | require_datalinker(integer,text)                                                             | plpgsql  | 
  datalink     | revoke(text,file_path,name)                                                                  | plpgsql  | 
  datalink     | uuid_generate_v4()                                                                           | c        | 
-(119 rows)
+(120 rows)
 
 truncate datalink.dl_directory;  -- clean for tests

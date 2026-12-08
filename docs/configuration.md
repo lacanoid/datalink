@@ -103,6 +103,9 @@ They are set in `%config` at the top of the `pg_datalinker` program:
 - `prefix_file` - the prefix file, by default `/etc/postgresql-common/pg_datalinker.prefix`
 - `disable_locks` - do not take advisory locks, which `datalink.commit()` needs to wait for the datalinker
 - `disable_purge` - do not purge files created from the database
+- `owner_create`, `owner_unlink` - give files created from the database to the OS user of the
+  role which created them, or of the table owner when they are unlinked
+  (see [pg_datalinker](pg_datalinker.md#owners-of-files-created-from-the-database))
 
 Command line options are described in [pg_datalinker](pg_datalinker.md).
 

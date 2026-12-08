@@ -30,7 +30,6 @@ our $opt_r = 10; # when fatal error wait this long then restarts
 our $opt_C = 0;  # only check configuration
 our $opt_D = 1;  # really delete linked files with ON UNLINK DELETE
 our $opt_E = 1;  # call datalink.dl_expire()
-our $opt_O = 1;  # when restoring permissions, perhaps set owner to relowner
 our $opt_R = 1;  # recover old files from backups
 our $macOS = 0;  # running on macOS
 
@@ -67,7 +66,11 @@ our %config = (
     prefix_file => "/etc/postgresql-common/pg_datalinker.prefix",
     prefix => ["/var/www/datalink/"],
     disable_locks => 0,  # do not use advisory locks (support for datalink.commit())
-    disable_purge => 0   # do not process dl_new_files (purge temporary and files from aborted transactions)
+    disable_purge => 0,  # do not process dl_new_files (purge temporary and files from aborted transactions)
+    # Give files created from the database (owned by owner above) to the
+    # OS user of the same name as a database role (never to root):
+    owner_unlink => 1,   # on unlink, to the owner of the table with the datalink
+    owner_create => 1    # once committed, a permanent file to the role which created it
 );
 
 our $dbh;
@@ -173,6 +176,7 @@ sub main() {
 
     log_msg("VERSION",$version);
     log_msg("START",$dbmeta);
+    forbidden_load();
     unless(protected_hardlinks()) {
         log_err_only('HARDLINKS',"Hard links are not protected (fs.protected_hardlinks is not 1), so anyone can make a hard link to a file of someone else, e.g. /etc/shadow. Files with other hard links will not be linked.\nHINT:sysctl fs.protected_hardlinks=1");
     }
@@ -190,7 +194,7 @@ sub main() {
 
     %q = (
         'jobs_get'=>$dbh->prepare(q{
-          select lf.*,lco.*,c.relowner::regrole::text as relowner 
+          select lf.*,lco.*,pg_get_userbyid(c.relowner) as relowner 
             from dl_linked_files lf join link_control_options lco using (lco)
             left join pg_class c on c.oid=lf.attrelid
            where state in ('LINK','UNLINK')
@@ -209,6 +213,9 @@ sub main() {
            where path  = $1
         }),
         'job_delete'=>$dbh->prepare(q{ delete from dl_linked_files where path = $1 }),
+        # once linked, a file created from SQL is not the purge's business
+        # any more (nor if it is unlinked again before the purge sees it)
+        'job_new_done'=>$dbh->prepare(q{ delete from dl_new_files where path = $1 }),
         'job_relock'=>$dbh->prepare(q{
           select 1 from dl_linked_files
            where path = $1 and state = 'LINK' and token = $2
@@ -230,10 +237,14 @@ sub main() {
 
         'purge_get'=>$dbh->prepare(q{
           select pg_xact_status(txid) as state, kind, path,
+                 pg_get_userbyid(regrole) as regrole,
                  -- a new copy linked with RECOVERY YES stays, as the
                  -- recovery copy of the linked file (see file_backup_recover)
                  exists ( select 1 from dl_linked_files lf
-                           where af.path = lf.path || '#' || lf.token::text ) as recovery_copy
+                           where af.path = lf.path || '#' || lf.token::text ) as recovery_copy,
+                 -- a linked file is never purged
+                 exists ( select 1 from dl_linked_files lf
+                           where lf.path = af.path ) as linked
             from dl_new_files af
            where kind in ('t','w','e','f','v') 
              and pg_xact_status(txid) is distinct from 'in progress'
@@ -330,6 +341,7 @@ sub main() {
                         my $r=file_link($path,$data); $cl++;
                         my $err=(@err)?to_json(\@err):undef;
                         queryOrDie('job_set',$path,$err?'ERROR':'LINKED',$json->encode($r),$err);
+                        unless($err) { queryOrDie('job_new_done',$path); }
 			$dbh->commit();
                         if($err) { queryOrDie('err++'); }
 			$dbh->commit();
@@ -427,6 +439,10 @@ sub purge_files {
                     log_info('KEEP',"$kind,$state,$path: recovery copy of linked file");
                     $kept++;
                 }
+                elsif($data->{linked}) {
+                    log_info('KEEP',"$kind,$state,$path: linked file");
+                    $kept++;
+                }
                 elsif(file_is_immutable($f)) {
                     log_info('KEEP',"$kind,$state,$path");
                     $kept++;
@@ -436,11 +452,15 @@ sub purge_files {
                         log_info('PURGE',"$kind,$state,$path");
                         file_delete($path); $purged++;
                     } else {
-                        # a persistent file of a committed transaction
+                        # a persistent file of a committed transaction: this
+                        # is the last time we see it, give it to its creator
                         log_info('KEEP',"$kind,$state,$path");
                         $kept++;
+                        if($config{owner_create}) { file_give($path,$data->{regrole}); }
                     }
                 } else {
+                    # not created from SQL: a protection against database
+                    # users trying to delete files all over the place
 		    log_err("BAD OWNER","File '$path' is not owned by '$config{owner}'.");
 		    if($opt_v) { log_stack(); }
                 }
@@ -497,6 +517,9 @@ sub config_check {
         elsif($prefix =~ m|//|)                 { $why = 'empty path component (//)'; }
         elsif($prefix =~ m{(^|/)\.\.?(/|$)})    { $why = '. or .. path component'; }
         elsif($prefix =~ m|[%*]|)               { $why = 'characters % or *'; }
+        elsif(defined(my $rp = realpath($prefix))) {
+            if(my $f = path_forbidden($rp))      { $why = "in $f, a directory of postgres"; }
+        }
         if($why) {
             log_err_only('PREFIX',"Ignoring prefix '$prefix' in $config{prefix_file}: $why");
             next;
@@ -555,9 +578,45 @@ sub path_valid_prefix {
     return 0
 }
 
+# Directories of postgres itself, where nothing is ever touched, even if
+# below a prefix: the data directory (relations, WAL...), its pg_wal if
+# elsewhere, tablespaces, and the home of the postgres user (on Debian
+# /var/lib/postgresql, with the data directories of all clusters).
+# Resolved names, each ending with '/'.
+our @forbidden;
+sub forbidden_load {
+    my $data = $dbh->selectrow_array(q{ select current_setting('data_directory',true) });
+    unless($data && $data=~m|^/|) {
+        log_fatal("Cannot find the postgres data directory\nHINT:the datalinker needs a superuser, or pg_read_all_settings");
+    }
+    my $ts = $dbh->selectcol_arrayref(q{
+        select pg_tablespace_location(oid) from pg_tablespace
+         where pg_tablespace_location(oid) <> '' });
+    my @home = (getpwnam($config{owner}))[7];
+    my @f;
+    for my $d ($data, "$data/pg_wal", @{$ts||[]}, @home) {
+        next unless defined($d);
+        my $r = realpath($d);
+        next unless defined($r) && -d $r;
+        $r =~ s|/*$|/|;
+        next if $r eq '/';   # e.g. a user without a home
+        push @f,$r unless grep { $_ eq $r } @f;
+    }
+    @forbidden = @f;
+    log_info('FORBIDDEN',join(' ',@forbidden));
+    config_check();   # prefixes were loaded without them perhaps
+}
+# the forbidden directory a resolved path is in (or is), if any
+sub path_forbidden {
+    my ($real)=@_;
+    $real .= '/' unless $real =~ m|/$|;
+    for my $f (@forbidden) { return $f if rindex($real,$f,0)==0; }
+    return undef;
+}
+
 # check if it is safe to act on a path (link, chown, chmod, delete...)
 # returns true if so, otherwise false and sets $path_error to a code:
-# CHARS, RELATIVE, PARENT, PREFIX, SYMLINK or TYPE
+# CHARS, RELATIVE, PARENT, PREFIX, SYMLINK, POSTGRES or TYPE
 sub path_valid {
     my ($path)=@_;
     $path_error = undef;
@@ -581,6 +640,13 @@ sub path_valid {
         $rprefix =~ s|/+$||;
         if($real ne $rprefix . substr($dir,length($prefix)-1)) { $path_error='SYMLINK'; return 0; }
     }
+    # never in a directory of postgres itself. There are no symlinks below
+    # the prefix (checked above, if the parent exists), so this is the
+    # resolved path
+    my $rp = realpath($prefix);
+    if(!defined($rp)) { $path_error='PREFIX'; return 0; }
+    $rp =~ s|/+$||;
+    if(path_forbidden($rp . substr($path,length($prefix)-1))) { $path_error='POSTGRES'; return 0; }
     # only regular files and directories, never the symlink itself
     my @s = lstat($path);
     if(@s) {
@@ -867,22 +933,30 @@ sub file_restore {
     file_setown($path,$opt);
 }
 
+# on unlink: give a file created from the database to the table owner
 sub file_setown {
     my ($path,$opt)=@_;
-    unless($opt_O) { return; }
+    unless($config{owner_unlink}) { return; }
     my $info = $opt->{info};
     log_debug('SETOWN',$opt);
-    if($opt->{relowner}) {
-	if((!($info->{owner})) || $info->{owner} eq "$config{owner}:$config{owner}") {
-	    # no original owner or owned (created by) postgres
-	    my ($name, $pass, $uid, $gid, $quota, $comment, $gcos, $dir, $shell, $expire)
-		= getpwnam($opt->{relowner});
-	    if($name eq $opt->{relowner}) {
-		# system user exists
-		file_chown($path,$name);
-	    }
-	}
+    # no original owner, or owned by (created from) postgres
+    if((!($info->{owner})) || $info->{owner} eq "$config{owner}:$config{owner}") {
+        file_give($path,$opt->{relowner});
     }
+}
+
+# make the OS user with the same name as database role $role the owner of
+# a file, if there is one. Never root: a role can be named anything.
+sub file_give {
+    my ($path,$role)=@_;
+    unless(defined($role) && $role ne '' && $role ne $config{owner}) { return; }
+    my ($name,$pass,$uid) = getpwnam($role);
+    unless(defined($name) && $name eq $role) { return; }   # no such OS user
+    if($uid == 0) {
+        log_info('ROOT',"Not giving '$path' to '$role', which is root");
+        return;
+    }
+    file_chown($path,$name);
 }
 
 # owner of a file as "user:group" names, to be restored with file_chown().

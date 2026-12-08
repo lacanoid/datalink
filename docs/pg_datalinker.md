@@ -83,7 +83,9 @@ appended, for example `/dir1/dir2/file.ext#ae3cc23d-7a87-419a-b2f8-e6dc9d682d33`
   ends, unless the transaction linked them. With a longer time to live they are purged once it
   has expired.
 
-  Immutable files (linked files, like a recovery copy) are not deleted.
+  Files a committed transaction linked (FILE LINK CONTROL) are permanent, and are kept even
+  if they were unlinked meanwhile. Linked files and immutable files (like a recovery copy)
+  are never deleted.
 
 Files in state `LINK` go into state `LINKED` when successfully linked, otherwise they go into state `ERROR`.
 The error is shown in the `err` column of `datalink.linked_files`.
@@ -117,6 +119,10 @@ to be misled into changing other files:
   file or directory while the datalinker works on it. Each path is resolved once, and then
   the open file, or the name in the checked directory, is used.
   A symbolic link as a linked file, or in its path, is an error (SYMLINK).
+* Nothing in the directories of postgres itself is touched, even below a prefix (POSTGRES):
+  the data directory, its `pg_wal`, tablespaces, and the home of the `postgres` user (on Debian
+  `/var/lib/postgresql`, with the data directories of all clusters). A prefix in one of them is
+  ignored. The datalinker does not start if it cannot read `data_directory`.
 * Only regular files are linked (not directories, which can be referenced with INTEGRITY SELECTIVE).
 * If hard links are not protected by the system (`fs.protected_hardlinks` is not 1, see
   [Security](security.md)), anyone can make a hard link to a file of someone else, such as
@@ -145,12 +151,25 @@ These settings are on, and are set at the top of the program:
 - `$opt_D`: delete files with ON UNLINK DELETE. If off, they are not deleted and NO DELETE is logged.
 - `$opt_E`: call `datalink.dl_vacuum()` to expire old items before purging.
 - `$opt_R`: recover files from backups. If off, an existing base file is not replaced (NO RECOVERY).
-- `$opt_O`: when permissions of a file which had no owner before, or was owned by `postgres`
-  (e.g. created from the database), are restored, and the owner of the table containing the
-  datalink column is an existing OS user, that user is made the owner of the file, thus making it
-  readable to that user. This is meant to work with Postgres *ident* authentication on Debian
-  linux and elsewhere, where database user is same as OS user.
 - `$opt_r`: after a fatal error, wait this many seconds (10) and restart.
+
+Owners of files created from the database
+-----------------------------------------
+
+Files made by `write()`, `write_text()`, `dlreplacecontent()` and such are owned by `postgres`.
+The datalinker can give them away to the OS user with the same name as a database role,
+if there is one. This is meant for Postgres *ident* authentication (Debian and elsewhere),
+where the database user is the same as the OS user. Two settings in `%config`, both on:
+
+- `owner_create`: a permanent file, once its transaction has committed and if it is not linked,
+  goes to the role which created it. So a user can create files of their own with `write()`.
+- `owner_unlink`: when a file is unlinked and its permissions restored, a file which was owned
+  by `postgres` (or had no owner saved) goes to the owner of the table with the datalink column,
+  not to the role which unlinked it.
+
+A file is never given to root (logged as `ROOT` with `-v`), nor to `postgres`. Only files
+still owned by `postgres` are given away. A file is given away once, at the end: once a file
+created from the database is linked, it is no longer the purge's business.
 
 Stopping
 --------

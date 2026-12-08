@@ -85,7 +85,9 @@ Writing files with `write_text(file_path, persistent integer)` function allows f
 new files. For this, the user must have CREATE privilege on appropriate directory.
 
 If parameter `persistent` > 1 this is a persistent file, otherwise it is a temporary file.
-Temporary files are deleted when the transaction commits.
+Temporary files are deleted when the transaction commits, unless the transaction
+stores them in a datalink column with FILE LINK CONTROL: then they become permanent,
+and stay even if they are unlinked again later, in the same transaction or another.
 
 If transaction which creates a file is aborted, the datalinker will delete the file.
 

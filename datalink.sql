@@ -578,6 +578,25 @@ comment on function filepath(datalink)
 
 --------------------------------------------------------------- ---------------
 -- link a file to SQL
+-- the directory of postgres itself a path is in (the data directory or a
+-- tablespace), if any. Nothing there is ever linked: there are the files
+-- of the database. (The datalinker checks resolved paths, and the home of
+-- the postgres user, as well.)
+create function dl_postgres_dir(file_path)
+returns text
+language sql stable strict security definer
+set search_path=pg_catalog,pg_temp
+as $$
+select d from (
+  select current_setting('data_directory') as d
+  union all
+  select pg_tablespace_location(oid) from pg_tablespace
+) t
+ where d <> '' and ($1::text = d or starts_with($1::text, rtrim(d,'/')||'/'))
+ limit 1
+$$;
+revoke execute on function dl_postgres_dir from public;
+
 create function dl_file_link(file_path file_path,
                              my_token dl_token,
                              my_cons "char",
@@ -600,6 +619,13 @@ begin
 -- raise notice 'DATALINK LINK:%',file_path;
 
  lco := datalink.link_control_options(my_lco);
+   if datalink.dl_postgres_dir(file_path) is not null then
+        raise exception 'DATALINK EXCEPTION - referenced file not valid' 
+              using errcode = 'HW007',
+                    detail = format('"%s" is in "%s", a directory of postgres itself',
+                                    file_path,datalink.dl_postgres_dir(file_path)),
+                    hint = 'files of the database cannot be linked';
+   end if;
 -- if (lco.write_access >= 'BLOCKED' then
    if not datalink.has_valid_prefix(file_path) THEN
         raise exception 'DATALINK EXCEPTION - referenced file not valid' 
@@ -1477,11 +1503,14 @@ begin
   link := link::jsonb - 'o'; cons := link::jsonb ->> 'k';
   link := dlpreviouscopy(link,has_token)::jsonb - 'k'; -- extablish token
 
-  -- convert temporary file to permanent if not blocking
-  if lco.link_control = 'FILE' and lco.write_access = 'FS'
+  -- a file made in this transaction (write(), write_text(),
+  -- dlreplacecontent()) and stored in a FILE LINK CONTROL column is made
+  -- permanent: it is not purged when the transaction commits. (By its path:
+  -- the datalink has a token by now, which the file's name does not have.)
+  if lco.link_control = 'FILE'
   then
       update datalink.dl_new_files set kind = 'w'
-       where path = datalink.filepathwrite(link) and kind = 't'
+       where path = pg_catalog.dlurlpathonly(link) and kind = 't'
          and txid = pg_current_xact_id();
   end if;
 
