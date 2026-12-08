@@ -176,6 +176,7 @@ sub main() {
 
     log_msg("VERSION",$version);
     log_msg("START",$dbmeta);
+    forbidden_load();
     unless(protected_hardlinks()) {
         log_err_only('HARDLINKS',"Hard links are not protected (fs.protected_hardlinks is not 1), so anyone can make a hard link to a file of someone else, e.g. /etc/shadow. Files with other hard links will not be linked.\nHINT:sysctl fs.protected_hardlinks=1");
     }
@@ -212,6 +213,9 @@ sub main() {
            where path  = $1
         }),
         'job_delete'=>$dbh->prepare(q{ delete from dl_linked_files where path = $1 }),
+        # once linked, a file created from SQL is not the purge's business
+        # any more (nor if it is unlinked again before the purge sees it)
+        'job_new_done'=>$dbh->prepare(q{ delete from dl_new_files where path = $1 }),
         'job_relock'=>$dbh->prepare(q{
           select 1 from dl_linked_files
            where path = $1 and state = 'LINK' and token = $2
@@ -337,6 +341,7 @@ sub main() {
                         my $r=file_link($path,$data); $cl++;
                         my $err=(@err)?to_json(\@err):undef;
                         queryOrDie('job_set',$path,$err?'ERROR':'LINKED',$json->encode($r),$err);
+                        unless($err) { queryOrDie('job_new_done',$path); }
 			$dbh->commit();
                         if($err) { queryOrDie('err++'); }
 			$dbh->commit();
@@ -442,24 +447,22 @@ sub purge_files {
                     log_info('KEEP',"$kind,$state,$path");
                     $kept++;
                 }
-                elsif($state eq 'aborted' || ($state eq 'committed' && $kind=~/[tvef]/)) {
-                    if($stat->{owner} eq $config{owner}) {
+                elsif($stat->{owner} eq $config{owner}) {
+                    if($state eq 'aborted' || ($state eq 'committed' && $kind=~/[tvef]/)) {
                         log_info('PURGE',"$kind,$state,$path");
                         file_delete($path); $purged++;
                     } else {
-                        log_err("BAD OWNER","File '$path' is not owned by '$config{owner}'.");
-                        if($opt_v) { log_stack(); }
+                        # a persistent file of a committed transaction: this
+                        # is the last time we see it, give it to its creator
+                        log_info('KEEP',"$kind,$state,$path");
+                        $kept++;
+                        if($config{owner_create}) { file_give($path,$data->{regrole}); }
                     }
                 } else {
-                    # a persistent file of a committed transaction: give it
-                    # to the role which created it, if still owned by postgres
-                    # (not when linked meanwhile, see above, nor given away
-                    # on unlink already)
-                    log_info('KEEP',"$kind,$state,$path");
-                    $kept++;
-                    if($config{owner_create} && $stat->{owner} eq $config{owner}) {
-                        file_give($path,$data->{regrole});
-                    }
+                    # not created from SQL: a protection against database
+                    # users trying to delete files all over the place
+		    log_err("BAD OWNER","File '$path' is not owned by '$config{owner}'.");
+		    if($opt_v) { log_stack(); }
                 }
             }
         } else {
@@ -514,6 +517,9 @@ sub config_check {
         elsif($prefix =~ m|//|)                 { $why = 'empty path component (//)'; }
         elsif($prefix =~ m{(^|/)\.\.?(/|$)})    { $why = '. or .. path component'; }
         elsif($prefix =~ m|[%*]|)               { $why = 'characters % or *'; }
+        elsif(defined(my $rp = realpath($prefix))) {
+            if(my $f = path_forbidden($rp))      { $why = "in $f, a directory of postgres"; }
+        }
         if($why) {
             log_err_only('PREFIX',"Ignoring prefix '$prefix' in $config{prefix_file}: $why");
             next;
@@ -572,9 +578,45 @@ sub path_valid_prefix {
     return 0
 }
 
+# Directories of postgres itself, where nothing is ever touched, even if
+# below a prefix: the data directory (relations, WAL...), its pg_wal if
+# elsewhere, tablespaces, and the home of the postgres user (on Debian
+# /var/lib/postgresql, with the data directories of all clusters).
+# Resolved names, each ending with '/'.
+our @forbidden;
+sub forbidden_load {
+    my $data = $dbh->selectrow_array(q{ select current_setting('data_directory',true) });
+    unless($data && $data=~m|^/|) {
+        log_fatal("Cannot find the postgres data directory\nHINT:the datalinker needs a superuser, or pg_read_all_settings");
+    }
+    my $ts = $dbh->selectcol_arrayref(q{
+        select pg_tablespace_location(oid) from pg_tablespace
+         where pg_tablespace_location(oid) <> '' });
+    my @home = (getpwnam($config{owner}))[7];
+    my @f;
+    for my $d ($data, "$data/pg_wal", @{$ts||[]}, @home) {
+        next unless defined($d);
+        my $r = realpath($d);
+        next unless defined($r) && -d $r;
+        $r =~ s|/*$|/|;
+        next if $r eq '/';   # e.g. a user without a home
+        push @f,$r unless grep { $_ eq $r } @f;
+    }
+    @forbidden = @f;
+    log_info('FORBIDDEN',join(' ',@forbidden));
+    config_check();   # prefixes were loaded without them perhaps
+}
+# the forbidden directory a resolved path is in (or is), if any
+sub path_forbidden {
+    my ($real)=@_;
+    $real .= '/' unless $real =~ m|/$|;
+    for my $f (@forbidden) { return $f if rindex($real,$f,0)==0; }
+    return undef;
+}
+
 # check if it is safe to act on a path (link, chown, chmod, delete...)
 # returns true if so, otherwise false and sets $path_error to a code:
-# CHARS, RELATIVE, PARENT, PREFIX, SYMLINK or TYPE
+# CHARS, RELATIVE, PARENT, PREFIX, SYMLINK, POSTGRES or TYPE
 sub path_valid {
     my ($path)=@_;
     $path_error = undef;
@@ -598,6 +640,13 @@ sub path_valid {
         $rprefix =~ s|/+$||;
         if($real ne $rprefix . substr($dir,length($prefix)-1)) { $path_error='SYMLINK'; return 0; }
     }
+    # never in a directory of postgres itself. There are no symlinks below
+    # the prefix (checked above, if the parent exists), so this is the
+    # resolved path
+    my $rp = realpath($prefix);
+    if(!defined($rp)) { $path_error='PREFIX'; return 0; }
+    $rp =~ s|/+$||;
+    if(path_forbidden($rp . substr($path,length($prefix)-1))) { $path_error='POSTGRES'; return 0; }
     # only regular files and directories, never the symlink itself
     my @s = lstat($path);
     if(@s) {
@@ -904,7 +953,7 @@ sub file_give {
     my ($name,$pass,$uid) = getpwnam($role);
     unless(defined($name) && $name eq $role) { return; }   # no such OS user
     if($uid == 0) {
-        log_err_only('ROOT',"Not giving '$path' to '$role', which is root");
+        log_info('ROOT',"Not giving '$path' to '$role', which is root");
         return;
     }
     file_chown($path,$name);

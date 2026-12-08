@@ -119,6 +119,10 @@ to be misled into changing other files:
   file or directory while the datalinker works on it. Each path is resolved once, and then
   the open file, or the name in the checked directory, is used.
   A symbolic link as a linked file, or in its path, is an error (SYMLINK).
+* Nothing in the directories of postgres itself is touched, even below a prefix (POSTGRES):
+  the data directory, its `pg_wal`, tablespaces, and the home of the `postgres` user (on Debian
+  `/var/lib/postgresql`, with the data directories of all clusters). A prefix in one of them is
+  ignored. The datalinker does not start if it cannot read `data_directory`.
 * Only regular files are linked (not directories, which can be referenced with INTEGRITY SELECTIVE).
 * If hard links are not protected by the system (`fs.protected_hardlinks` is not 1, see
   [Security](security.md)), anyone can make a hard link to a file of someone else, such as
@@ -163,8 +167,9 @@ where the database user is the same as the OS user. Two settings in `%config`, b
   by `postgres` (or had no owner saved) goes to the owner of the table with the datalink column,
   not to the role which unlinked it.
 
-A file is never given to root (logged as `ROOT`), nor to `postgres`. Only files still owned by
-`postgres` are given away.
+A file is never given to root (logged as `ROOT` with `-v`), nor to `postgres`. Only files
+still owned by `postgres` are given away. A file is given away once, at the end: once a file
+created from the database is linked, it is no longer the purge's business.
 
 Stopping
 --------
