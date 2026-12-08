@@ -134,11 +134,19 @@ Datalinker:
 - The log (`/var/log/postgresql/pg_datalinker.log`) is readable by all.
   Tokens are masked in it, but paths are not.
 
+Without the file system (`/dlfs`)
+---------------------------------
+
+- `dlcat` reads files with read tokens where `pg_dlfuse` cannot be used. A
+  `dlcp`, working like `cp`, could also write new versions with write tokens
+  (from `DLURLPATHWRITE()`), which would give the full functionality without
+  `/dlfs`. Both are stopgaps; `/dlfs` is preferred.
+
 Tests and packaging
 -------------------
 
-- `test/expected/selective.out` must be regenerated with network access;
-  the `link` test fails without network only as a consequence.
+- The `selective` and `link` tests need network access (DNS); without it
+  they fail only where web URLs are checked.
 - Upgrade path (maybe by splitting `datalink.sql` into idempotently loadable
   files). Low priority.
 - `/usr/sbin/pg_dlfuse` (and `pg_datalinker`) are symlinks to `pg_wrapper`:
