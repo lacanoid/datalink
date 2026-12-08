@@ -4,7 +4,7 @@ Transactional semantics
 =======================
 
 Note that synchronizing things between transactional environment like SQL 
-and external non-transactional environment poses certrain challenges. 
+and external non-transactional environment poses certain challenges. 
 Care must be taken when accessing external resources such as web sites from
 within the transactional environment of SQL, as such resources normally do not 
 behave transactionaly and do not provide rollback capabilities.
@@ -12,28 +12,68 @@ behave transactionaly and do not provide rollback capabilities.
 The datalink system itself is essentially a two stage commit process, where changes 
 are first recorded in the database and then applied by the [datalinker](dlfs.md) process.
 
-When files are beeing written transactionally, a new copy of the file is first written
-by postgres. The datalinker then replaces old files with new ones, which on unix is a fast atomic operation.
+When files are being written transactionally, a new copy of the file is first written
+by postgres (or, with `dlurlpathwrite()`, by an external application).
+The datalinker then replaces old files with new ones, which on unix is a fast atomic operation (`rename()`).
 This is somewhat analogous to the way MVCC rows are created in postgres itself. This applies to functions
-`datalink.write()`, `datalink.write_text()` and `dlreplacecontent()`.
+`datalink.write()`, `datalink.write_text()`, `dlreplacecontent()` and `dlurlpathwrite()`.
+
+The datalinker does not take part in the transaction itself (as in a two-phase commit):
+it applies the changes *after* the transaction has committed. So:
+
+- errors found by the datalinker (for example a file which was replaced by a symbolic link meanwhile)
+  cannot roll back the transaction. The file then goes into state `ERROR`, shown in the `err`
+  column of `datalink.linked_files`. The database checks what it can in advance, to raise
+  errors before the commit.
+- for a short time after the commit the files are not changed yet. Use `datalink.commit()`
+  (see below) to wait for the datalinker.
+- if the datalinker is not running, the changes are applied when it runs again.
+
+Concurrency
+-----------
+
+A new version of a file is written as a separate file (copy on write), and put in place of
+the linked file in one step, after the transaction which links it has committed. So:
+
+- readers are never blocked, and always see a complete version of the file: the old one until
+  the datalinker has put the new one in place, and the new one after that. A file opened before
+  that keeps reading the old version.
+- two transactions which update the same datalink are serialized by the row lock, like any
+  other update. The second one sees the datalink of the first one after it has committed
+  (or fails with a serialization error with REPEATABLE READ).
+- `dlurlpathwrite()` allows only one write of a file at a time: while a write token for the file is
+  unfinished, another call fails (HW308), and a datalink value read before the file was replaced
+  is refused (HW309). So an update cannot silently overwrite another one (a *lost update*).
+  Other ways of writing a new version (`datalink.write_text(datalink, ...)`, `dlreplacecontent()`)
+  do not check this yet.
 
 
 Postgres and datalinker
 -----------------------
 
-[Datalinker](pg_datalinker.md) sees only transactions already commited in postgres. 
+[Datalinker](pg_datalinker.md) sees only transactions already committed in postgres. 
 Datalink extension will attempt to discover errors early and raise exceptions,
 before updates reach the datalinker.
 
-Once the transaction is commited in postgres, the datalinker will attempt to 
+Once the transaction is committed in postgres, the datalinker will attempt to 
 modify the files accordingly. This is usually very quick, but not instantaneous.
 
-Use procedure `datalink.commit()` to wait for datalinker to finish work and become idle.
+Use procedure `datalink.commit()` to commit and wait for the datalinker to apply the changes.
 
     mydb=> call datalink.commit()
     CALL
- 
-Note that this has to be called outside a transaction.
+
+It commits the current transaction, wakes up the datalinker, and waits until the datalinker
+has completed a full round which started after the commit, so all committed changes have been
+applied (or have failed, see the `err` column of `datalink.linked_files`) when it returns.
+
+Note that this has to be called outside a transaction block (`BEGIN` ... `COMMIT`).
+
+If the datalinker is not running, `datalink.commit()` raises the exception
+`DATALINK EXCEPTION - datalinker required` (SQLSTATE 57050).
+If the datalinker stops while `datalink.commit()` waits for it, it raises the exception
+`DATALINK EXCEPTION - datalinker stopped` (SQLSTATE 57050). The changes are committed,
+and will be applied when the datalinker runs again.
 
 Transactions and files
 ----------------------
@@ -45,6 +85,20 @@ If parameter `persistent` > 1 this is a persistent file, otherwise it is a tempo
 Temporary files are deleted when the transaction commits.
 
 If transaction which creates a file is aborted, the datalinker will delete the file.
+
+Files for writing by external applications, made with `dlurlpathwrite(datalink, time_to_live)`,
+belong to the transaction by default (time to live `'0'`): they are deleted when the transaction
+ends, unless the transaction links them with `DLNEWCOPY()`. So call `dlurlpathwrite()`, write the
+file and update the datalink in one transaction. With a longer time to live, they can also be
+written and linked after the transaction has ended: the file must be opened for writing before the
+time to live has expired, and then stays valid until the datalink is updated with `DLNEWCOPY()`
+(or the write is backed out with `DLPREVIOUSCOPY()`).
+
+To prevent lost updates, `dlurlpathwrite()` fails while another write of the same file is
+in progress (HW308), and with a datalink value which is no longer the current one (HW309).
+Unfinished write tokens are listed in the view `datalink.updates_in_progress`, and can be
+cancelled with `datalink.cancel_update()`.
+See [`dlurlpathwrite()`](functions.md#user-content-dlurlpathwrite-datalink---time_to_live-interval----text).
 
 Writing files with `write_text(datalink, persistent integer)` function also supports transactional 
 updates of file contents.

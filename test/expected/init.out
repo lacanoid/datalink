@@ -46,7 +46,7 @@ select p.pronamespace::regnamespace,p.oid::regprocedure,l.lanname,obj_descriptio
  pg_catalog   | dlurlpath(text,interval)                                                                     | sql      | SQL/MED - Returns the file path from URL
  pg_catalog   | dlurlpathonly(datalink)                                                                      | sql      | SQL/MED - Returns the file path from DATALINK value
  pg_catalog   | dlurlpathonly(text)                                                                          | sql      | SQL/MED - Returns the file path from URL
- pg_catalog   | dlurlpathwrite(datalink,interval)                                                            | plpgsql  | SQL/MED - Returns the writeable file path from DATALINK value
+ pg_catalog   | dlurlpathwrite(datalink,interval,whoami)                                                     | plpgsql  | SQL/MED - Returns the writeable file path from DATALINK value
  pg_catalog   | dlurlscheme(datalink)                                                                        | sql      | SQL/MED - Returns the scheme from DATALINK value
  pg_catalog   | dlurlscheme(text)                                                                            | sql      | SQL/MED - Returns the scheme from URL
  pg_catalog   | dlurlserver(datalink)                                                                        | sql      | SQL/MED - Returns the file server from DATALINK value
@@ -59,6 +59,7 @@ select p.pronamespace::regnamespace,p.oid::regprocedure,l.lanname,obj_descriptio
  pg_catalog   | substr(datalink,integer,integer)                                                             | plpgsql  | Returns contents of file pointed to by datalink as a text string
  pg_catalog   | text(datalink)                                                                               | sql      | Returns contents of file pointed to by datalink as text
  pg_catalog   | xml(datalink)                                                                                | sql      | Returns contents of file pointed to by datalink as XML
+ datalink     | cancel_update(file_path,dl_token,whoami)                                                     | plpgsql  | Cancel unfinished write tokens of a file, made with DLURLPATHWRITE(); returns their number
  datalink     | commit()                                                                                     | plpgsql  | Wait for datalinker to apply changes
  datalink     | curl_get(text,integer)                                                                       | sql      | Get content of remote URL with CURL. CURL groks URLs.
  datalink     | curl_perform(file_path,text,text[])                                                          | plperlu  | Access WWW with CURL. CURL groks URLs.
@@ -66,6 +67,7 @@ select p.pronamespace::regnamespace,p.oid::regprocedure,l.lanname,obj_descriptio
  datalink     | dl_authorize(file_path,"char",regrole)                                                       | plpgsql  | Authorize access to READ ACCESS DB file via embedded read token
  datalink     | dl_datalink_exists(datalink)                                                                 | plpgsql  | Does the file or web resource a datalink points to exist?
  datalink     | dl_file_exists(file_path)                                                                    | sql      | Does a local file exist?
+ datalink     | dl_file_write_check(datalink,whoami)                                                         | plpgsql  | Check that a file can be written with DLURLPATHWRITE() without losing updates
  datalink     | dl_lco(datalink)                                                                             | sql      | Find dl_lco for a linked datalink
  datalink     | dl_lco(dl_link_control,dl_integrity,dl_read_access,dl_write_access,dl_recovery,dl_on_unlink) | sql      | Calculate dl_lco from enumerated options
  datalink     | dl_lco(regclass,name)                                                                        | sql      | Find dl_lco for a table column
@@ -141,6 +143,6 @@ select p.pronamespace::regnamespace,p.oid::regprocedure,l.lanname,obj_descriptio
  datalink     | require_datalinker(integer,text)                                                             | plpgsql  | 
  datalink     | revoke(text,file_path,name)                                                                  | plpgsql  | 
  datalink     | uuid_generate_v4()                                                                           | c        | 
-(116 rows)
+(118 rows)
 
 truncate datalink.dl_directory;  -- clean for tests

@@ -13,7 +13,7 @@ use IPC::Run 'run';
 use Getopt::Std;
 use Cwd qw(realpath);
 use File::Basename qw(dirname);
-use Fcntl qw(O_RDONLY O_NOFOLLOW O_NONBLOCK S_IFMT S_IFREG S_IFDIR S_IFLNK);
+use Fcntl qw(O_RDONLY O_WRONLY O_CREAT O_EXCL O_NOFOLLOW O_NONBLOCK S_IFMT S_IFREG S_IFDIR S_IFLNK);
 use Config;
 use Time::HiRes qw{usleep};
 our $json = JSON->new->allow_nonref;
@@ -22,7 +22,7 @@ BEGIN { $ENV{LC_ALL} = "C"; }
 #---------------------------------------
 
 # supported
-our $opt_v = 1;  # verbosity
+our $opt_v = 0;  # verbose: also log each step (SYS, CHOWN, CHMOD, CHATTR, DELETE, KEEP...)
 our $opt_t = 0;  # trace debug
 our $opt_l;      # logfile
 our $opt_n = 20; # number of iterations in fast inner loop
@@ -162,6 +162,9 @@ sub main() {
 
     log_msg("VERSION",$version);
     log_msg("START",$dbmeta);
+    unless(protected_hardlinks()) {
+        log_err_only('HARDLINKS',"Hard links are not protected (fs.protected_hardlinks is not 1), so anyone can make a hard link to a file of someone else, e.g. /etc/shadow. Files with other hard links will not be linked.\nHINT:sysctl fs.protected_hardlinks=1");
+    }
 
     #---------------------------------------
     # setup connection
@@ -188,6 +191,11 @@ sub main() {
            where path  = $1
         }),
         'job_delete'=>$dbh->prepare(q{ delete from dl_linked_files where path = $1 }),
+        'job_relock'=>$dbh->prepare(q{
+          select 1 from dl_linked_files
+           where path = $1 and state = 'LINK' and token = $2
+             for update
+        }),
 
         'atime'=>$dbh->prepare(qq{
           update dl_status
@@ -271,12 +279,35 @@ sub main() {
                     my $u=$data->{relowner};
 		    my $ll = "$ts:$u:".$data->{lco}.":".$data->{cons};
                     if($data->{state} eq 'LINK') {
-                        if($info) {
+                        if($info && file_link_is_retry($data)) {
+                            # an earlier attempt was interrupted (see below):
+                            # undo what it may have changed, then link again
+                            log_msg("RETRY:$ll",$path);
+                            $info->{del}=0;
+                            file_unlink($path,$data);
+                        } elsif($info) {
                             log_msg("RELINK:$ll",$path);
 			    $info->{del}=0;
                             file_unlink($path,$data); $cu++;
                         } else {
                             log_msg("LINK:$ll",$path);
+                            # Restart safety: record the original owner and mode
+                            # (and whether a backup exists) and commit, before the
+                            # file is changed. If we die in the middle, the next
+                            # attempt finds them and restores them first, instead
+                            # of taking the changed ones for the original ones.
+                            my $pre = file_link_info($path,$data);
+                            if($pre) {
+                                queryOrDie('job_set',$path,'LINK',$json->encode($pre),undef);
+                                $dbh->commit();
+                                # the row was unlocked by the commit: lock it again,
+                                # and leave it if it has changed meanwhile
+                                unless(queryOrDie('job_relock',$path,$data->{token}) > 0) {
+                                    $dbh->commit();
+                                    next;
+                                }
+                                $data->{info} = $pre;
+                            }
                         }
                         my $r=file_link($path,$data); $cl++;
                         my $err=(@err)?to_json(\@err):undef;
@@ -374,10 +405,10 @@ sub purge_files {
                     log_info('KEEP',"$kind,$state,$path: recovery copy of linked file");
                 }
                 elsif(file_is_immutable($f)) {
-                    log_info('KEEP',"$kind,$state,$path: immutable, a linked file");
+                    log_info('KEEP',"$kind,$state,$path");
                 }
                 elsif($stat->{owner} eq $config{owner}) {
-                    log_info('PURGE',"$kind,$state,$path");
+                    log_msg('PURGE',"$kind,$state,$path");
                     if($state eq 'aborted' || ($state eq 'committed' && $kind=~/[tvef]/)) {
 			file_delete($path); $di++;
 		    }
@@ -633,22 +664,98 @@ sub stat_hash {
     };
 }
 
+# fs.protected_hardlinks (Linux): if 1, users can only make hard links to
+# files they own or can read and write. Elsewhere (e.g. macOS) there is no
+# such protection, which is the same as 0. Read every time, as it can change.
+sub protected_hardlinks {
+    open(my $fh,'<','/proc/sys/fs/protected_hardlinks') or return 0;
+    my $v = <$fh>; close($fh);
+    return (defined($v) && $v =~ /^\s*1\s*$/) ? 1 : 0;
+}
+
+# Without protected hard links, anyone can put a hard link to any file on
+# the same file system, such as /etc/shadow, below a prefix. Linking it
+# would make it owned by the datalinker owner and readable (READ ACCESS DB),
+# or put it in place of the file as a new copy. So then the file and its
+# backup or new copy (path#token) may have no other hard links than each
+# other (with RECOVERY YES they are hard links to the same file).
+sub file_hardlinks_ok {
+    my ($path,$opt)=@_;
+    return 1 if protected_hardlinks();
+    my %n;  # "dev:inode" => { nlink, names (how many of ours), path }
+    for my $p ($path, ($opt->{token} ? path_backup($path,$opt->{token}) : ())) {
+        my $f = path_open($p);
+        next unless $f && $f->{fh};
+        my @s = @{$f->{stat}};
+        next unless ($s[2] & S_IFMT) == S_IFREG;  # directories have no hard links
+        my $n = $n{"$s[0]:$s[1]"} //= { nlink=>$s[3], names=>0, path=>$p };
+        $n->{names}++;
+    }
+    for my $n (values %n) {
+        if($n->{nlink} > $n->{names}) {
+            log_err('HARDLINK',"File '$n->{path}' has other hard links, and hard links are not protected (fs.protected_hardlinks is not 1)\nHINT:sysctl fs.protected_hardlinks=1");
+            return 0;
+        }
+    }
+    return 1;
+}
+
 # link file to sql environment
+# Information about a file to be linked, stored in dl_linked_files.info:
+# its original owner and mode, to be restored when it is unlinked.
+# Before the file is changed, it is stored with 'try' (the token being
+# linked) and 'bak' (whether the backup or new copy path#token existed),
+# see file_link_is_retry(). Returns undef if the file cannot be found.
+sub file_link_info {
+    my ($path,$opt)=@_;
+    $path =~ s|/+$||;
+    my $f = path_open($path);
+    unless($f) { log_err($path_error,"Bad path '$path'"); return undef; }
+    my $s;
+    if($f->{fh}) { $s=stat_hash($f->{stat}); }
+    else { $s = file_stat(path_backup($path,$opt->{token}),$opt); }
+    if(!$s) {
+        log_err("NO STAT",$path);
+        return undef;
+    }
+    return { own => $s->{uid}.":".$s->{gid},
+	     owner => file_owner_name($path,$s),
+             mod => sprintf("%#o",$s->{mode} & 07777),
+             lco => $opt->{lco},
+             token => $opt->{token},
+             del => ($opt->{on_unlink} eq 'DELETE'),
+	     op => $opt->{state},
+             addr => '{'.$s->{dev}.','.$s->{inode}.'}',
+             try => $opt->{token},
+             bak => (file_has_backup($path,$opt) ? 1 : 0)
+    };
+}
+
+# is the info of a LINK job from an earlier attempt to link this same version?
+sub file_link_is_retry {
+    my ($opt)=@_;
+    my $info = $opt->{info};
+    return ref($info) eq 'HASH' && defined($info->{try}) && $opt->{token}
+        && $info->{try} eq $opt->{token};
+}
+
 sub file_link {
     my ($path,$opt)=@_;
     $path =~ s|/+$||;
     my $have = 0;      # have base file
     my $f = path_open($path);
     unless($f) { log_err($path_error,"Bad path '$path'"); return undef; }
-    my $s;
-    if($f->{fh}) { $have=1; $s=stat_hash($f->{stat}); }
-    else { $s = file_stat(path_backup($path,$opt->{token}),$opt); }
-    if(!$s) {
-        log_err("NO STAT",$path);
-        return undef;
-    }
+    return undef unless file_hardlinks_ok($path,$opt);
+    $have = 1 if $f->{fh};
+    my $r;
+    # the original owner and mode were recorded before the file was changed
+    if(file_link_is_retry($opt)) { $r = { %{$opt->{info}} }; }
+    else { $r = file_link_info($path,$opt) or return undef; }
+    # a backup which did not exist before the first attempt was made by
+    # us (RECOVERY YES), as a copy of the file: it is not a version to recover
+    my $own_backup = file_link_is_retry($opt) && !$opt->{info}{bak};
 
-    if(file_has_backup($path,$opt)) { # has backup
+    if(file_has_backup($path,$opt) && !$own_backup) { # has backup
         if(!$have || $opt->{recovery} eq 'YES' || 
            $opt->{write_access} eq 'ADMIN' || $opt->{write_access} eq 'TOKEN') {
             file_backup_recover($path,$opt);
@@ -656,18 +763,11 @@ sub file_link {
         if($opt->{read_access} eq 'DB') { file_read_access_db($path,$opt); }
     } else { # no backup
         if($opt->{read_access} eq 'DB') { file_read_access_db($path,$opt); }
-        if($opt->{recovery} eq 'YES') { file_backup($path,$opt); }
+        if($opt->{recovery} eq 'YES' && !file_has_backup($path,$opt)) { file_backup($path,$opt); }
     } 
     
-    my $r = { own => $s->{uid}.":".$s->{gid},
-	      owner => file_owner_name($path,$s),
-              mod => sprintf("%#o",$s->{mode} & 07777),
-              lco => $opt->{lco},
-              token => $opt->{token},
-              del => ($opt->{on_unlink} eq 'DELETE'),
-	      op => $opt->{state},
-              addr => '{'.$s->{dev}.','.$s->{inode}.'}'
-    };
+    delete $r->{try}; delete $r->{bak};
+    $r->{op} = $opt->{state};
 
     if($opt->{write_access} ne 'FS') {
         file_block($path);
@@ -836,12 +936,58 @@ sub file_backup {
     if($opt->{token}) {
         my $path_backup = path_backup($path,$opt->{token});
         log_msg('BACKUP',$path_backup);
-        if(-f $path_backup) {
-            log_err("COPY EXISTS","File exists:$path_backup");
-        } else {
-            sys("cp","-a",$path,$path_backup);
+        my $f = path_open($path);
+        unless($f && $f->{fh}) { log_err($f ? 'NO FILE' : $path_error,"Cannot backup '$path'"); return; }
+        unless(file_is_reg($f)) {
+            # directories
+            if(-e $path_backup) { log_err("COPY EXISTS","File exists:$path_backup"); }
+            else { sys("cp","-a",$path,$path_backup); }
+            return;
         }
+        file_copy($f,path_backup($f->{name},$opt->{token}),$path_backup);
     }
+}
+
+# Copy a path_open()ed regular file to $name in its directory (the current
+# directory), with its owner, mode and times. The copy is made under a
+# temporary name, created anew (O_EXCL, which never follows a symlink),
+# and then renamed to $name, so that $name is either missing or complete,
+# also if we die in the middle. An existing $name is not replaced.
+sub file_copy {
+    my ($f,$name,$path_backup)=@_;
+    if(lstat($name)) { log_err("COPY EXISTS","File exists:$path_backup"); return 0; }
+    my $tmp = "$name.cp";
+    unlink($tmp);  # left over from an interrupted copy (unlink does not follow symlinks)
+    my $out;
+    unless(sysopen($out,$tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600)) {
+        log_err('BACKUP',"Cannot create '$path_backup.cp': $!"); return 0;
+    }
+    my $in = $f->{fh};
+    sysseek($in,0,0);
+    my ($buf,$n,$ok)=('',0,1);
+    while(($n = sysread($in,$buf,1<<16))) {
+        my $off = 0;
+        while($off < $n) {
+            my $w = syswrite($out,$buf,$n-$off,$off);
+            unless(defined $w) { $ok=0; last; }
+            $off += $w;
+        }
+        last unless $ok;
+    }
+    $ok = 0 unless defined $n;
+    my @s = @{$f->{stat}};
+    if($ok) {
+        # owner first, as chown() clears setuid and setgid bits
+        $ok = chown($s[4],$s[5],$out) && chmod($s[2] & 0777,$out)
+           && utime($s[8],$s[9],$out);
+    }
+    $ok = close($out) && $ok;
+    unless($ok && rename($tmp,$name)) {
+        log_err('BACKUP',"Cannot copy '$f->{path}' to '$path_backup': $!");
+        unlink($tmp);
+        return 0;
+    }
+    return 1;
 }
 # revert a file to previous version from backup
 sub file_backup_recover {
@@ -879,6 +1025,13 @@ sub file_backup_recover {
         # over $name, so that $name is replaced in one step.
         my $tmp = "$backup.ln";
         unlink($tmp);
+        # already done (by an interrupted earlier attempt): rename() of
+        # two names of the same file would do nothing and leave $tmp
+        my @n = lstat($name);
+        if(@n && $n[0] == $b[0] && $n[1] == $b[1]) {
+            log_info('RECOVER',"$path: already in place");
+            return;
+        }
         if(!link($backup,$tmp)) { log_err('RECOVER',"Cannot link '$path_backup': $!"); }
         elsif(!rename($tmp,$name)) { log_err('RECOVER',"Cannot rename to '$path': $!"); unlink($tmp); }
     }
@@ -1056,6 +1209,8 @@ sub log_err_only {
     print STDERR anon("ERROR:$txt:".(ref($data)?$json->pretty->encode($data):$data))."\n";
 }
 
+# log_msg() always logs: links, unlinks, purges, warnings (errors go to
+# log_err()); log_info() only with -v, for the steps in between
 sub log_info { if($opt_v) { log_msg(@_); } }
 
 sub perror {

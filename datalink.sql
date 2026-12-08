@@ -650,9 +650,20 @@ begin
                                   (fstat->>'mode')::integer & 7),
                   hint = 'the datalinker removes these bits, at the latest when the file is unlinked, and does not restore them';
  end if;
+ select relowner into my_owner from pg_class where oid = my_regclass;
+ -- check for REFERENCES privilege, needed when the datalinker changes the file
+ if lco.write_access >= 'BLOCKED'
+    and not (select rolsuper from pg_roles where oid = my_owner)
+    and not datalink.has_file_privilege(my_owner,file_path,'references',false)
+ then raise exception
+                'DATALINK EXCEPTION - REFERENCES permission denied on directory %',
+                format(e'\nPATH:  %s\nROLE:  %I',file_path,my_owner)
+                using errcode = 'HW008',
+                      detail = 'references permission for table owner is required on directory to link files with WRITE ACCESS BLOCKED, TOKEN or ADMIN',
+                      hint = 'add appropriate entry in table datalink.access';
+ end if;
  -- check for DELETE privilege
  if lco.on_unlink = 'DELETE' then
-   select relowner into my_owner from pg_class where oid = my_regclass;
    if not datalink.has_file_privilege(my_owner,file_path,'delete',false)
    then raise exception
                 'DATALINK EXCEPTION - DELETE permission denied on directory %',
@@ -1105,6 +1116,21 @@ begin
             detail = format('Invalid link control options'),
             hint = 'see table datalink.link_control_options for valid link control options';
    end if;
+
+   -- files linked from a temporary table would stay linked when it is gone
+   for obj in
+     select c.regclass, c.column_name
+       from datalink.dl_columns c
+       join datalink.link_control_options o on (o.lco = c.lco)
+       join pg_catalog.pg_class r on (r.oid = c.regclass)
+      where r.relpersistence = 't' and o.integrity = 'ALL'
+   loop
+      raise exception 'DATALINK EXCEPTION' 
+            using errcode = 'HW000',
+            detail = format('Temporary table %s cannot have a datalink column with INTEGRITY ALL (%I)',
+                            obj.regclass, obj.column_name),
+            hint = 'use a regular table';
+   end loop;
  end if; -- tg_tag in (...)
 
  elsif tg_event = 'sql_drop' then
@@ -2102,6 +2128,16 @@ begin
                   hint = 'see table datalink.link_control_options for valid link control options';
  end if; 
 
+ -- files linked from a temporary table would stay linked when it is gone
+ if new_options.integrity = 'ALL' and
+    (select relpersistence from pg_catalog.pg_class where oid = my_regclass) = 't' then
+      raise exception 'DATALINK EXCEPTION' 
+            using errcode = 'HW000',
+                  detail = format('Temporary table %s cannot have a datalink column with INTEGRITY ALL',
+                                  my_regclass),
+                  hint = 'use a regular table';
+ end if;
+
  if new_lco is distinct from co.lco then
    complicated := (old_options.integrity<'ALL' and new_options.integrity='ALL')
                or (old_options.integrity='ALL' and new_options.integrity<'ALL')
@@ -2328,9 +2364,15 @@ IS 'SQL/MED - Returns the file path from URL';
 
 --------------------------------------------------------------- ---------------
 
-CREATE FUNCTION pg_catalog.dlurlpathwrite(link datalink, ttl interval default '0')
- RETURNS text LANGUAGE plpgsql STRICT AS $function$
+-- SECURITY DEFINER: it only copies the linked file, so it needs no privilege
+-- for curl_save() (role datalink_web), nor CREATE on the directory. Instead
+-- the caller must have UPDATE privilege on the datalink column, which is also
+-- needed to link the new copy (see dl_file_write_check())
+CREATE FUNCTION pg_catalog.dlurlpathwrite(link datalink, ttl interval default '0',
+  caller datalink.whoami default current_user)
+ RETURNS text LANGUAGE plpgsql STRICT SECURITY DEFINER AS $function$
 DECLARE
+  base datalink.file_path;
   path datalink.file_path;
   wtoken datalink.dl_token;
   url text;
@@ -2343,6 +2385,9 @@ BEGIN
                     detail = 'DLURLPATHWRITE can only be used with local file URLs',
                     hint = 'make sure you are using a file: URL scheme';
   end if;
+  -- prevent lost updates: the datalink must be the current one,
+  -- and no other write of the file may be in progress
+  perform datalink.dl_file_write_check(link,caller);
   if not (datalink.link_control_options($1)).write_access > 'BLOCKED' then
     raise exception 'DATALINK EXCEPTION - invalid datalink' 
               using errcode = 'HW306',
@@ -2355,13 +2400,17 @@ BEGIN
               using errcode = 'HW307',
                     detail = 'no token in datalink';
   end if;  
+  -- the paths are made from the path which was checked above (the URL
+  -- could be written differently), as the copy is made with our privileges
+  base   := pg_catalog.dlurlpathonly(link);
   l1     := pg_catalog.dlnewcopy(link);
-  path   := datalink.filepathwrite(l1);
+  path   := base||'#'||(l1::jsonb->>'b');
   wtoken := datalink.dl_newtoken();
-  url    := pg_catalog.dlurlcomplete(link);
+  url    := datalink.uri_set('file:/'::text,'path',base);
   -- ttl > 0: the write token expires after ttl; otherwise it never expires
   perform datalink.dl_file_new(path,'e',link,wtoken,
-                               expires=>case when ttl > '0' then now()+ttl end);
+                               expires=>case when ttl > '0' then now()+ttl end,
+                               caller=>caller);
   r := datalink.curl_save(path,url,2);
   if not r.ok then
     raise exception e'DATALINK EXCEPTION - failed to copy resource\nURL: %',url
@@ -2373,10 +2422,94 @@ BEGIN
           'path');
   return path;
 END
-$function$;
+$function$
+set search_path=pg_catalog,pg_temp;
 
-COMMENT ON FUNCTION pg_catalog.dlurlpathwrite(datalink,interval)
+COMMENT ON FUNCTION pg_catalog.dlurlpathwrite(datalink,interval,datalink.whoami)
      IS 'SQL/MED - Returns the writeable file path from DATALINK value';
+
+--------------------------------------------------------------- ---------------
+-- check that a linked file can be written with DLURLPATHWRITE()
+create or replace function dl_file_write_check(link datalink,
+  caller datalink.whoami default current_user)
+returns void language plpgsql SECURITY DEFINER as $$
+declare
+  base text;
+  linked datalink.dl_token;
+  lf record;
+  f record;
+begin
+  base := pg_catalog.dlurlpathonly(link);
+  -- serialize checks for the same file until the end of the transaction,
+  -- when the write token of a concurrent call is visible
+  if not pg_try_advisory_xact_lock(1145853778,hashtext(base)) then -- 'DLWR'
+    raise exception e'DATALINK EXCEPTION - write in progress\nFILE:  %',base
+    using errcode = 'HW308',
+          detail = 'another transaction is getting a write token for this file',
+          hint = 'try again later';
+  end if;
+  -- the datalink must have the token of the linked file,
+  -- otherwise someone else has replaced the file in the meantime
+  select token, attrelid, attnum into lf from datalink.dl_linked_files where path = base;
+  linked := lf.token;
+  -- only a linked file can be written (its token alone is not enough:
+  -- the URL could be changed to that of any other file)
+  if not found then
+    raise exception e'DATALINK EXCEPTION - external file not linked\nFILE:  %',base
+    using errcode = 'HW001',
+          detail = 'DLURLPATHWRITE can only be used with linked files';
+  end if;
+  if linked is distinct from (link::jsonb->>'b')::datalink.dl_token then
+    raise exception e'DATALINK EXCEPTION - datalink not current\nFILE:  %',base
+    using errcode = 'HW309',
+          detail = 'the file has been replaced since this datalink value was read',
+          hint = 'read the datalink again';
+  end if;
+  -- the new copy can only be linked by updating the datalink column
+  if not pg_catalog.has_column_privilege(caller,lf.attrelid,lf.attnum,'UPDATE') then
+    raise exception e'DATALINK EXCEPTION - UPDATE permission denied\nFILE:  %\nROLE:  %',
+                    base,quote_ident(caller)
+    using errcode = '42501',
+          detail = format('UPDATE privilege on column %I of table %s is required',
+                          (select attname from pg_catalog.pg_attribute
+                            where attrelid = lf.attrelid and attnum = lf.attnum),
+                          lf.attrelid::regclass),
+          hint = 'DLURLPATHWRITE() is for writing a new version of the file, to be linked with UPDATE';
+  end if;
+  -- an unfinished write token for the file prevents another one:
+  -- one from a transaction in progress, an unused one which has not
+  -- expired yet, or one in use (opened for write)
+  select nf.path, nf.kind, nf.expires, pg_xact_status(nf.txid) as xact_status,
+         nf.txid = pg_current_xact_id_if_assigned() as mine
+    into f
+    from datalink.dl_new_files nf
+   where nf.kind in ('e','f')
+     and left(nf.path,length(base)+1) = base||'#'
+     and pg_xact_status(nf.txid) is distinct from 'aborted'
+     and ( pg_xact_status(nf.txid) = 'in progress'
+           or ( nf.expires is not null
+                and (nf.kind = 'f' or nf.expires > now()) ) )
+   limit 1;
+  if found then
+    raise exception e'DATALINK EXCEPTION - write in progress\nFILE:  %',base
+    using errcode = 'HW308',
+          detail = case
+                   when f.mine
+                   then 'the file is already being written in this transaction'
+                   when f.xact_status = 'in progress'
+                   then 'the file is being written in another transaction'
+                   when f.kind = 'f'
+                   then 'the file is being written with a write token'
+                   else format('a write token for the file is valid until %s',f.expires)
+                   end,
+          hint = 'finish the write with DLNEWCOPY() or DLPREVIOUSCOPY() and the write token, or wait for it to expire';
+  end if;
+end
+$$
+set search_path=pg_catalog,pg_temp
+;
+comment on function dl_file_write_check(datalink,datalink.whoami)
+     is 'Check that a file can be written with DLURLPATHWRITE() without losing updates';
 
 --------------------------------------------------------------- ---------------
 
@@ -3043,8 +3176,9 @@ create table dl_directory (
        dirlink    datalink(1) not null
 );
 
+-- each prefix (with its own entry, if any), and the entries below prefixes
 create view directory as
-select coalesce(dirpath,prefix) as dirpath,
+select coalesce(dir.dirpath::text,dp.prefix) as dirpath,
        dirname,        
        dirowner,
        diracl,
@@ -3052,7 +3186,20 @@ select coalesce(dirpath,prefix) as dirpath,
        dirurl,
        diroptions
   from dl_prfx dp
-  left join dl_directory dir on (starts_with(dir.dirpath::text,dp.prefix::text))
+  left join dl_directory dir on (dir.dirpath::text = dp.prefix)
+ where dp.prefix like '/%/'
+union all
+select dirpath::text,
+       dirname,        
+       dirowner,
+       diracl,
+       dirlco,
+       dirurl,
+       diroptions
+  from dl_directory dir
+ where exists (select from dl_prfx dp
+                where dp.prefix like '/%/' and starts_with(dir.dirpath::text,dp.prefix))
+   and not exists (select from dl_prfx dp where dp.prefix = dir.dirpath::text)
 ;
 COMMENT ON VIEW directory 
      IS 'Configured datalink file system directories, updatable';
@@ -3264,7 +3411,7 @@ $$;
 CREATE OR REPLACE FUNCTION has_file_privilege(
   role regrole,file_path datalink.file_path,privilege text, 
   allowsuper boolean default true) RETURNS boolean as $$
-select (current_setting('is_superuser')::boolean and $4) or exists (
+select (coalesce((select rolsuper from pg_catalog.pg_roles where oid = $1),false) and $4) or exists (
   select dirpath from datalink.access 
    where privilege_type=upper($3)
      and dirpath = (datalink.filegetdirectory ($2)).dirpath
@@ -3313,7 +3460,7 @@ CREATE OR REPLACE FUNCTION has_web_privilege(
   role regrole, url text, privilege text default 'SELECT', 
   allowsuper boolean default true) 
 RETURNS boolean LANGUAGE sql AS $$
-  select (current_setting('is_superuser')::boolean and $4) or exists (
+  select (coalesce((select rolsuper from pg_catalog.pg_roles where oid = $1),false) and $4) or exists (
   select url from datalink.access_web aw
    where privilege_type=upper($3)
      and $2 like aw.url||'%'
@@ -3384,8 +3531,10 @@ COMMENT ON PROCEDURE commit()
 --------------------------------------------------------------- ---------------
 CREATE PROCEDURE dl_vacuum() language plpgsql as $$
 begin
+  -- write tokens not used before they expire; once in use (kind 'f')
+  -- a write token stays valid until DLNEWCOPY() or DLPREVIOUSCOPY()
   update datalink.dl_new_files set kind='v'
-   where kind in ('e','f')
+   where kind = 'e'
      and now() > expires;
   delete from datalink.insight
    where now() > expires;
@@ -3610,10 +3759,12 @@ alter function dl_file_new(
 
 --------------------------------------------------------------- ---------------
 -- wrap up external DLURLPATHWRITE generated files for purge
+-- SECURITY DEFINER: anyone holding a write token may finish it
+-- (the datalink returned is then linked with UPDATE, which needs privileges)
 create or replace function dl_file_done(
   link datalink, newcopy boolean default false,
   caller datalink.whoami default current_user) 
-returns datalink language plpgsql strict as $$
+returns datalink language plpgsql strict SECURITY DEFINER as $$
 DECLARE
  mypath text;
  m text[];
@@ -3630,9 +3781,12 @@ BEGIN
   t := m[3]::datalink.dl_token;
   mypath := regexp_replace(mypath,'^/dlfs/','/');
   if t is not null then
+   -- an unused write token is valid until it expires, one in use
+   -- (opened for write) until it is finished here
    update datalink.dl_new_files
       set kind='t'
-    where token = t and kind in ('e','f') 
+    where token = t
+      and (kind = 'f' or (kind = 'e' and (expires is null or expires > now())))
    returning oldlink,path into r;
    link := r.oldlink;
    if found and link is not null and t is not null then 
@@ -3656,7 +3810,65 @@ BEGIN
   end if;
   return null; -- not a filename with write token
 END
-$$;
+$$
+set search_path=pg_catalog,pg_temp;
+
+--------------------------------------------------------------- ---------------
+-- write tokens made with DLURLPATHWRITE() which are not finished
+create view updates_in_progress as
+select regexp_replace(nf.path,'#[^#/]*$','')::datalink.file_path as path,
+       nf.regrole as owner,
+       case when pg_xact_status(nf.txid) = 'aborted' then 'ABORTED'
+            when nf.kind = 'f' and (nf.expires is not null
+                                    or pg_xact_status(nf.txid) = 'in progress')
+            then 'IN USE'
+            when pg_xact_status(nf.txid) = 'in progress' then 'UNUSED'
+            when nf.expires is null then 'ENDED'
+            when nf.expires <= now() then 'EXPIRED'
+            else 'UNUSED' end as state,
+       pg_xact_status(nf.txid) as xact_status,
+       nf.ctime,
+       nf.expires,
+       nf.token,
+       '/dlfs'||regexp_replace(regexp_replace(nf.path,'#[^#/]*$',''),
+                               '([^/]*)$',nf.token::text||'~\1') as write_path
+  from datalink.dl_new_files nf
+ where nf.kind in ('e','f')
+   and nf.token is not null
+   and pg_has_role(nf.regrole,'MEMBER');
+comment on view updates_in_progress
+     is 'Write tokens made with DLURLPATHWRITE() which are not finished with DLNEWCOPY() or DLPREVIOUSCOPY()';
+grant select on updates_in_progress to public;
+
+--------------------------------------------------------------- ---------------
+-- cancel unfinished write tokens of a file
+create or replace function cancel_update(
+  file_path, token datalink.dl_token default null,
+  caller datalink.whoami default current_user)
+returns integer language plpgsql SECURITY DEFINER as $$
+declare
+  n integer;
+begin
+  -- the new copies are purged by the datalinker
+  update datalink.dl_new_files nf
+     set kind = 'v'
+   where nf.kind in ('e','f')
+     and nf.token is not null
+     and left(nf.path,length($1)+1) = $1||'#'
+     and (nf.token = $2 or $2 is null)
+     -- not ones already ended, which the datalinker purges anyway
+     and pg_xact_status(nf.txid) is distinct from 'aborted'
+     and not (pg_xact_status(nf.txid) = 'committed' and nf.expires is null)
+     and pg_has_role(caller,nf.regrole,'MEMBER');
+  get diagnostics n = row_count;
+  if n > 0 then notify "datalink.linker_jobs"; end if;
+  return n;
+end
+$$
+set search_path=pg_catalog,pg_temp
+;
+comment on function cancel_update(file_path, datalink.dl_token, datalink.whoami)
+     is 'Cancel unfinished write tokens of a file, made with DLURLPATHWRITE(); returns their number';
 
 --------------------------------------------------------------- ---------------
 -- list versions

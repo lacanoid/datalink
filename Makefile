@@ -5,7 +5,10 @@ extension_version = 0.26
 
 EXTENSION = datalink
 DATA_built = datalink--$(extension_version).sql
-PROGRAM = dlcat pg_dlfuse
+# dlcat is installed setuid postgres (INSTALL_PROGRAM), pg_dlfuse is not:
+# it is started by root (pg_dlfuse.service) and switches to postgres itself
+PROGRAM = dlcat
+SCRIPTS_built = pg_dlfuse
 INCLUDES = -I/usr/include/postgresql
 PG_LIBS = -L$(shell $(PG_CONFIG) --pkglibdir)
 BINDIR = $(shell $(PG_CONFIG) --bindir)

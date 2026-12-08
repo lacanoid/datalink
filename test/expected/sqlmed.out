@@ -150,7 +150,7 @@ NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test1.txt
 insert into med (link) values (dlvalue('file:///var/www/datalink/installcheck/test1.txt')); -- err
 ERROR:  DATALINK EXCEPTION - external file already linked
 DETAIL:  from public.med.link as '/var/www/datalink/installcheck/test1.txt'
-CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 108 at RAISE
+CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 119 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
 PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 72 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
@@ -178,7 +178,7 @@ NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test4.txt
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
 ERROR:  DATALINK EXCEPTION - external file already linked
 DETAIL:  from public.med.link as '/var/www/datalink/installcheck/test4.txt'
-CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 108 at RAISE
+CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 119 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
 PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 72 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 98 at assignment
@@ -282,6 +282,66 @@ WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker is needed to purge files created from aborted transactions
 HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
                   dlurlpathwrite1                  
+---------------------------------------------------
+ /dlfs/var/www/datalink/installcheck/xxxx~utf8.txt
+(1 row)
+
+-- lost updates: an unfinished write token prevents another one
+select dlurlpathwrite(link,'1 hour') as w from l \gset
+WARNING:  DATALINK WARNING - dblink extension recommended
+DETAIL:  Extension dblink is needed for automatic delete of files from aborted transactions
+HINT:  Install dblink extension
+WARNING:  DATALINK WARNING - datalinker recommended
+DETAIL:  Datalinker is needed to purge files created from aborted transactions
+HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+\set VERBOSITY terse
+select dlurlpathwrite(link) from l; -- err, write in progress
+ERROR:  DATALINK EXCEPTION - write in progress
+FILE:  /var/www/datalink/installcheck/utf8.txt
+select dlurlpathwrite(dlnewcopy(link)) from l; -- err, datalink not current
+ERROR:  DATALINK EXCEPTION - datalink not current
+FILE:  /var/www/datalink/installcheck/utf8.txt
+\set VERBOSITY default
+update l set link = dlpreviouscopy(:'w'); -- back out the write
+-- lost write tokens: list and cancel
+select length(dlurlpathwrite(link,'1 hour')) from l;
+WARNING:  DATALINK WARNING - dblink extension recommended
+DETAIL:  Extension dblink is needed for automatic delete of files from aborted transactions
+HINT:  Install dblink extension
+WARNING:  DATALINK WARNING - datalinker recommended
+DETAIL:  Datalinker is needed to purge files created from aborted transactions
+HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+ length 
+--------
+     81
+(1 row)
+
+select path, owner, state, xact_status from datalink.updates_in_progress where state not in ('ENDED','ABORTED');
+                  path                   | owner | state  | xact_status 
+-----------------------------------------+-------+--------+-------------
+ /var/www/datalink/installcheck/utf8.txt | root  | UNUSED | committed
+(1 row)
+
+select datalink.cancel_update('/var/www/datalink/installcheck/utf8.txt');
+ cancel_update 
+---------------
+             1
+(1 row)
+
+select count(*) from datalink.updates_in_progress where state not in ('ENDED','ABORTED');
+ count 
+-------
+     0
+(1 row)
+
+select regexp_replace(dlurlpathwrite(link),'[a-f0-9\-]{30,}','xxxx','g') as dlurlpathwrite2 from l; -- ok
+WARNING:  DATALINK WARNING - dblink extension recommended
+DETAIL:  Extension dblink is needed for automatic delete of files from aborted transactions
+HINT:  Install dblink extension
+WARNING:  DATALINK WARNING - datalinker recommended
+DETAIL:  Datalinker is needed to purge files created from aborted transactions
+HINT:  Is is suggested that pg_datalinker is running. Perhaps "dlfs start"?
+                  dlurlpathwrite2                  
 ---------------------------------------------------
  /dlfs/var/www/datalink/installcheck/xxxx~utf8.txt
 (1 row)

@@ -48,9 +48,27 @@ Version 0.26
 - datalinker masks tokens in its log output (all but the first 4 hex digits), also in output of commands it runs and in warnings; debug output (-t) is not masked
 - datalinker resolves each path once, without following any symlink below the prefix (also if one is put in place while it works), and then acts on the open file (`fchown`, `fchmod`, the immutable flag with an ioctl instead of `chattr`) or on the name in the checked directory (`unlink`, `rename`, `link` instead of `rm`, `mv`, `ln`). Option -I no longer has an effect
 - datalinker puts new copies in place with `rename()` (RECOVERY NO), or with `link()` to a temporary name and `rename()` (RECOVERY YES), so the file is replaced in one step
-- with RECOVERY YES, the new copy stays as the recovery copy of the linked file: a second hard link, immutable together with it. The purge now logs it, and any other immutable (linked) file, as KEEP instead of trying to delete it and logging an error
+- with RECOVERY YES, the new copy stays as the recovery copy of the linked file: a second hard link, immutable together with it. The purge now keeps it, and any other immutable (linked) file, logging KEEP with -v, instead of trying to delete it and logging an error
+- datalinker option -v (verbose) is now off by default. Without it, only links, unlinks, purges, warnings and errors are logged; -v also logs each step (SYS, CHOWN, CHMOD, CHATTR, DELETE, KEEP...) and stack traces
 - datalinker keeps its options when it restarts after a fatal error
+- datalinker warns at startup when hard links are not protected (`fs.protected_hardlinks` is not 1). Then a file, or its new copy, with hard links other than each other is not linked (error HARDLINK), as it could be a hard link to a file of someone else, e.g. `/etc/shadow`
+- `pg_dlfuse` only writes files which have no other hard links, and truncates (O_TRUNC) only after that check. It opens files with O_NONBLOCK, and only shows regular files and directories, so that a fifo cannot block it. It warns at startup when hard links are not protected
 - `pg_dlfuse.service` no longer repeats the `-f -o allow_other` options which `pg_dlfuse` always sets itself
+- linking a file with WRITE ACCESS BLOCKED, TOKEN or ADMIN (when the datalinker changes the file) requires the `REFERENCES` privilege on its directory in `datalink.access` for the owner of the table, unless the owner is a superuser (error HW008)
+- `dlurlpathwrite()` prevents lost updates: it fails if the datalink is not the current one of the linked file (HW309), or if another write of the file is in progress: a write token from a transaction in progress, one not used yet which has not expired, or one in use (HW308)
+- a write token with a time to live must be used (opened for write) before it expires; once in use, it stays valid until `DLNEWCOPY()` or `DLPREVIOUSCOPY()`. `DLNEWCOPY()` and `DLPREVIOUSCOPY()` refuse an unused expired write token
+- datalinker restart safety: before it changes a file to be linked, it stores the original owner and mode in `info` and commits, so that after an interruption the next attempt (RETRY) restores them first instead of recording the changed ones as the original ones; unlinking a file whose link was interrupted restores them too. A new copy already put in place (RECOVERY YES) is recognized
+- datalinker makes backups from the open file, under a new temporary name (`O_EXCL`) which is renamed when complete, so a backup is never a partial copy, and a symlink cannot be put in its place (directories are still copied with `cp -a`)
+- `dlurlpathwrite()` is SECURITY DEFINER: it needs neither the `datalink_web` role nor CREATE on the directory, but UPDATE privilege on the datalink column. It only works with linked files, and copies the linked file by its checked path
+- `DLNEWCOPY()` and `DLPREVIOUSCOPY()` with a write token work for normal users (`dl_file_done()` is SECURITY DEFINER)
+- `has_file_privilege()` and `has_web_privilege()` check whether the given role is a superuser, not the session
+- `dlcat` (setuid postgres) reads files without a read token with the caller's own privileges. Before, any local user could read any file readable by postgres with it, such as the database files
+- `dlcat` and `pg_dlfuse` (both installed setuid postgres) start from an empty environment. Before, a local user could make them connect to a database of their own (`PGHOST`, `PGSERVICEFILE`, ...) whose `dl_authorize()` allows any path, and so read any file readable by postgres
+- `dlfs save` writes `/etc/postgresql-common/dl_directory` itself, no longer through `/tmp`, where another user could have changed the directory privileges it holds
+- `pg_dlfuse` is no longer installed setuid postgres: it is started by root and switches to postgres itself
+- `datalink.directory` shows each prefix also when directories below it have entries. Before, such a prefix was missing, so privileges could not be granted on it and files directly in it had no directory
+- temporary tables cannot have datalink columns with INTEGRITY ALL: their files stayed linked (and immutable) after the table was gone
+- view `datalink.updates_in_progress` lists write tokens which are not finished (a role sees its own, superusers all), and function `datalink.cancel_update(path [, token])` cancels them, so that the datalinker deletes their new copies
 
 Version 0.25
 ------------

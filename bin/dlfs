@@ -9,6 +9,7 @@ use DBI;
 use JSON;
 #use IPC::Run 'run';
 use Getopt::Std;
+use Fcntl qw(O_WRONLY O_CREAT O_EXCL);
 use Config::Tiny;
 our $json = JSON->new->allow_nonref;
 
@@ -558,10 +559,22 @@ sub show_files {
 }
 
 sub save_dirs {
-    $opt_e = 0;
-    psql("copy datalink.dl_directory to '/tmp/dl_directory'");
-    sys("chown root:root /tmp/dl_directory");
-    sys("mv","-f","/tmp/dl_directory","/etc/postgresql-common/");
+    # Written here, by root, to a new file next to the target, then renamed.
+    # Not through /tmp: the file is loaded into datalink.dl_directory (with
+    # owners and privileges) when the extension is created.
+    my $file = '/etc/postgresql-common/dl_directory';
+    my $tmp = "$file.$$";
+    open(my $ph, '-|', 'psql', 'service='.$SERVICE, '-X', '-q', '-v', 'ON_ERROR_STOP=1',
+         '-c', 'copy datalink.dl_directory to stdout')
+        or log_fatal("Cannot run psql: $!");
+    my $data = do { local $/; <$ph> };
+    close($ph) or log_fatal("Cannot read directories from the database");
+    sysopen(my $fh, $tmp, O_WRONLY|O_CREAT|O_EXCL, 0644) or log_fatal("Cannot create $tmp: $!");
+    print $fh $data;
+    if(!close($fh) || !rename($tmp, $file)) {
+        my $err = $!; unlink($tmp); log_fatal("Cannot write $file: $err");
+    }
+    print "Saved to $file\n";
 }
 
 sub show_version {

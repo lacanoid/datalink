@@ -12,7 +12,7 @@ Wanted
 - ✔︎ datalink.write_text() function to create new files
 - ✔︎ some sort of permissions as to what and who gets to do where. probably postgres acls.
   - ✔︎ SELECT - read file contents
-  - REFERENCES - link to files from database (for WRITE ACCESS BLOCKED)
+  - ✔︎ REFERENCES - link to files from database (for WRITE ACCESS BLOCKED)
   - ✔︎ DELETE - delete files (for ON UNLINK DELETE)
   - ✔︎ CREATE - create new files
 - ✔︎ some sort of file to url mapping. dlurl* functions could use these.
@@ -49,7 +49,7 @@ Wanted
 - ✔︎ convert URI to/from IRI (unicode URI), punycode
 - ✔︎ file writes for non superusers
 - web reads for non superusers
-- ✔︎ make `read_text()` read updated but not yet commited files in the transaction which changed them
+- ✔︎ make `read_text()` read updated but not yet committed files in the transaction which changed them
 - ✔︎ functions to read and write binary files
 - functions to read and write text files in encodings other than utf8
 - per URL (with wildcards) access controls for `curl_get` and `curl_save`
@@ -83,15 +83,13 @@ Advanced
 
 Bugs and Issues
 ===============
-- `create table as` / `select into` bug (data is loaded before triggers are run), forbid for lco > 0
+Open bugs are now listed in [docs/open-items.md](docs/open-items.md).
+
 - ✔︎ domain on domain on datalink doesn't work
-- datalinker service spoofing (~www-data/.pg_service.conf vs dlcat)
-- / is incorrectly escaped in subdirectories 
-- update link=dlnewcopy(link) for on unlink delete looses file
-- datalinker: permissions are wrong on restored files
+- ✔︎ datalinker service spoofing (~www-data/.pg_service.conf vs dlcat)
+- ✔︎ update link=dlnewcopy(link) for on unlink delete looses file
+- ✔︎ datalinker: permissions are wrong on restored files
 - ✔︎ multiple updates with write_text() in one transaction fails
-- apache handler vs unicode urls
-- critical states in whole setup (sometimes permissions don't get restored ok?)
 
 Todo
 ====
@@ -116,37 +114,24 @@ Todo
 - ✔︎ throw warnings/errors if datalinker is not running when it should
 - ✔︎ additional permission checks for delete
 - ✔︎ permissions on datalink.columns for non superusers
-- additional permission checks for references
+- ✔︎ additional permission checks for references
 - ✔︎ consider WRITE ACCESS ADMIN/TOKEN and with respect to RECOVERY YES and file replace.
 - skip curl for integrity='ALL' and check for files only with file_stat (file exists but is not readable by postgres)
-- check that src and dest in curl_save are not one and the same
-- check src read permissions in curl_save
-- check `pg_read_server_files` and `pg_write_server` files roles
-- check for sticky bits on linked file and show warning / error
+- ✔︎ check src read permissions in curl_save
+- ✔︎ check for sticky bits on linked file and show warning / error
 - handle // urls and paths better
-- write() & co should consider valid prefixes
 - datalinker: use config file
-- datalinker: revert files only when recovery=YES
-- datalinker: better path checking, have definitive functions
+- ✔︎ datalinker: better path checking, have definitive functions
 - datalinker: optimise verbosity
 - datalinker: better behaviour when not configured
 - ✔︎ datalinker: don't die so easily
-- datalinker: signal handler for graceful exit
 - datalinker: update owner+group in dl_linked_files.info only if not default
 - datalinker: log flush
-- datalinker: log file protection from normal users
 - ✔︎ function to wait for datalinker to finish
-- better link state handling: unlink → linked, error → ?
 - better file handling wrt. immutable state
-- fix DLPREVIOUSCOPY wrt to old token vs has_token vs read_access
 - dlvalue better error handling
 - make all this work well for non-superusers as well
-- `datalink.stat()` execute permissions
-- remove requirements to have `root` (pg_datalinker DB user) be a superuser, have a special non supersuser role for this
 - handle extra json stuff  `dlvalue(address,datalink)`
-- verify if ok: user (current role vs table owner) vs directory acls
-- DLPREVIOUSCOPY is broken for has_token=0 ?
-- add dlff client name to dl_authorize
 - ✔︎ dl_link_ref check URL syntax again
 - ✔︎ function `datalink.commit()` to sync up with the datalinker (wait for it to become idle)
 - ✔︎ `datalink.dl_status` table to hold shared datalinker status
@@ -157,11 +142,8 @@ Todo
 - ✔︎ check  permissions in `curl_save()`
 - ✔︎ trigger on `dl_new_files` to check that files don't exist
 - ✔︎ files with ON UNLINK DELETE don't get deleted if they have not been linked first
-- `substr()` et al should throw a warning/error when file not found 
-- handle datalinks in temporary tables (now they don't get unlinked when table is dropped)
 - ✔︎ datalinker must purge files created with DLURLPATHWRITE() when transaction is aborted
 - ✔︎ purge files created with DLURLPATHWRITE() when file is unlinked
-- for INTEGRITY SELECTIVE file: links check for valid file_path
 
 Maybe
 =====

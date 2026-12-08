@@ -43,7 +43,7 @@ the web server (apache).
 
 One can read such files with the use of `datalink.read_text()` SQL function.
 
-Read access can be further filtered with the use of (Datalink File Filter)[dlff.md].
+Read access can be further filtered with the use of [Datalink File Filter](dlff.md).
 
 Also provided is a mod-perl handler for apache web server, which authenticates
 access for filenames containing read access tokens. This lets you make links to
@@ -52,5 +52,48 @@ your files with the `DLURLCOMPLETE` function.
 Also provided is a `dlcat` shell command, which authenticates 
 access for filenames containing read access tokens. This lets you access
 the content of files with the help of `DLURLPATH` function.
+
+Link control options and the SQL standard
+-----------------------------------------
+
+The SQL standard specifies link control options in the column definition, for example
+
+    CREATE TABLE t (link DATALINK FILE LINK CONTROL INTEGRITY ALL
+                    READ PERMISSION DB WRITE PERMISSION ADMIN REQUIRING TOKEN FOR UPDATE
+                    RECOVERY YES ON UNLINK RESTORE)
+
+This syntax is not supported (see [Caveats](caveats.md)). Instead, set the options in
+`datalink.columns`, or give the number from `datalink.link_control_options` as a type modifier:
+
+    mydb=# create table t (link datalink);
+    mydb=# update datalink.columns
+              set link_control='FILE', integrity='ALL', read_access='DB', write_access='TOKEN',
+                  recovery='YES', on_unlink='RESTORE'
+            where table_name='t' and column_name='link';
+
+    mydb=# select lco from datalink.link_control_options
+            where link_control='FILE' and integrity='ALL' and read_access='DB'
+              and write_access='TOKEN' and recovery='YES' and on_unlink='RESTORE';
+     lco
+    -----
+     162
+
+    mydb=# create table t2 (link datalink(162));
+
+| SQL standard                                    | `datalink.columns`        |
+|-------------------------------------------------|---------------------------|
+| NO LINK CONTROL                                 | link_control = 'NO'       |
+| FILE LINK CONTROL                               | link_control = 'FILE'     |
+| INTEGRITY ALL / SELECTIVE / NONE                | integrity = 'ALL' / 'SELECTIVE' / 'NONE' |
+| READ PERMISSION FS / DB                         | read_access = 'FS' / 'DB' |
+| WRITE PERMISSION FS                             | write_access = 'FS'       |
+| WRITE PERMISSION BLOCKED                        | write_access = 'BLOCKED'  |
+| WRITE PERMISSION ADMIN REQUIRING TOKEN FOR UPDATE | write_access = 'TOKEN'  |
+| WRITE PERMISSION ADMIN NOT REQUIRING TOKEN FOR UPDATE | write_access = 'ADMIN' |
+| RECOVERY YES / NO                               | recovery = 'YES' / 'NO'   |
+| ON UNLINK RESTORE / DELETE / NONE               | on_unlink = 'RESTORE' / 'DELETE' / 'NONE' |
+
+Not all combinations are valid; `datalink.link_control_options` lists the valid ones.
+For example READ ACCESS DB requires WRITE ACCESS BLOCKED, TOKEN or ADMIN.
 
 [Datalink manual](README.md)
