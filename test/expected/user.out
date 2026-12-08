@@ -116,7 +116,7 @@ PATH:  /var/www/datalink/installcheck/utf8.txt
 ROLE:  datalink_test_role_3
 DETAIL:  references permission for table owner is required on directory to link files with WRITE ACCESS BLOCKED, TOKEN or ADMIN
 HINT:  add appropriate entry in table datalink.access
-CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 61 at RAISE
+CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 68 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
 PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 81 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 99 at assignment

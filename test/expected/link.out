@@ -15,7 +15,7 @@ values (dlvalue('/etc/passwd','FS','Sample file datalink 1'));
 ERROR:  DATALINK EXCEPTION - referenced file not valid
 DETAIL:  unknown path prefix for "/etc/passwd"
 HINT:  run "dlfs add" to add prefixes
-CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 18 at RAISE
+CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 25 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
 PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 81 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 99 at assignment
@@ -38,7 +38,7 @@ values (dlvalue('/etc/hosts','FS','Sample file datalink 4'));
 ERROR:  DATALINK EXCEPTION - referenced file not valid
 DETAIL:  unknown path prefix for "/etc/hosts"
 HINT:  run "dlfs add" to add prefixes
-CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 18 at RAISE
+CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 25 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
 PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 81 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 99 at assignment
@@ -84,7 +84,7 @@ values (dlvalue('/etc/passwd','FS','Sample file datalink'));
 ERROR:  DATALINK EXCEPTION - referenced file not valid
 DETAIL:  unknown path prefix for "/etc/passwd"
 HINT:  run "dlfs add" to add prefixes
-CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 18 at RAISE
+CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 25 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
 PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 81 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 99 at assignment
@@ -248,7 +248,7 @@ PATH:  /var/www/datalink/installcheck/test4.txt
 ROLE:  root
 DETAIL:  delete permission for table owner is required on directory
 HINT:  add appropriate entry in table datalink.access
-CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 71 at RAISE
+CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 78 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
 PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 81 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 99 at assignment
@@ -259,7 +259,7 @@ HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 ERROR:  DATALINK EXCEPTION - referenced file not valid
 DETAIL:  unknown path prefix for "/etc/issue"
 HINT:  run "dlfs add" to add prefixes
-CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 18 at RAISE
+CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 25 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
 PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 81 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 99 at assignment
@@ -321,9 +321,13 @@ insert into dir_links2 values (dlvalue('/var/www/datalink/installcheck/')); -- e
 ERROR:  DATALINK EXCEPTION - referenced file not valid
 DETAIL:  "/var/www/datalink/installcheck/" is a directory: only regular files can be linked
 HINT:  use INTEGRITY SELECTIVE to reference directories
-CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 37 at RAISE
+CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 44 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
 PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 81 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 99 at assignment
+\set VERBOSITY terse
+insert into dir_links2 values (dlvalue(current_setting('data_directory')||'/PG_VERSION')); -- err, postgres
+ERROR:  DATALINK EXCEPTION - referenced file not valid
+\set VERBOSITY default
 drop table dir_links;
 drop table dir_links2;
