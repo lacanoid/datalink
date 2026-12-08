@@ -1477,11 +1477,14 @@ begin
   link := link::jsonb - 'o'; cons := link::jsonb ->> 'k';
   link := dlpreviouscopy(link,has_token)::jsonb - 'k'; -- extablish token
 
-  -- convert temporary file to permanent if not blocking
-  if lco.link_control = 'FILE' and lco.write_access = 'FS'
+  -- a file made in this transaction (write(), write_text(),
+  -- dlreplacecontent()) and stored in a FILE LINK CONTROL column is made
+  -- permanent: it is not purged when the transaction commits. (By its path:
+  -- the datalink has a token by now, which the file's name does not have.)
+  if lco.link_control = 'FILE'
   then
       update datalink.dl_new_files set kind = 'w'
-       where path = datalink.filepathwrite(link) and kind = 't'
+       where path = pg_catalog.dlurlpathonly(link) and kind = 't'
          and txid = pg_current_xact_id();
   end if;
 

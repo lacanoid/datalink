@@ -233,7 +233,10 @@ sub main() {
                  -- a new copy linked with RECOVERY YES stays, as the
                  -- recovery copy of the linked file (see file_backup_recover)
                  exists ( select 1 from dl_linked_files lf
-                           where af.path = lf.path || '#' || lf.token::text ) as recovery_copy
+                           where af.path = lf.path || '#' || lf.token::text ) as recovery_copy,
+                 -- a linked file is never purged
+                 exists ( select 1 from dl_linked_files lf
+                           where lf.path = af.path ) as linked
             from dl_new_files af
            where kind in ('t','w','e','f','v') 
              and pg_xact_status(txid) is distinct from 'in progress'
@@ -425,6 +428,10 @@ sub purge_files {
                 # a hard link to the linked file (see file_backup_recover).
                 if($data->{recovery_copy}) {
                     log_info('KEEP',"$kind,$state,$path: recovery copy of linked file");
+                    $kept++;
+                }
+                elsif($data->{linked}) {
+                    log_info('KEEP',"$kind,$state,$path: linked file");
                     $kept++;
                 }
                 elsif(file_is_immutable($f)) {

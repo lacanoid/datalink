@@ -185,6 +185,20 @@ select datalink.dl_file_closed(regexp_replace(:'w','^/dlfs','')) is not null as 
 update lt set link = dlnewcopy(:'w'); -- ok
 drop table lt;
 
+-- a file made and linked in the same transaction is permanent: it is
+-- not purged when the transaction commits
+create table mk (id int, link datalink(2));
+select '/var/www/datalink/installcheck/mk-'||gen_random_uuid() as mk \gset
+set client_min_messages = error;
+begin;
+insert into mk values (1, datalink.write_text(dlvalue(:'mk'||'-1.txt'),'one'));
+insert into mk values (2, dlreplacecontent(dlvalue(:'mk'||'-2.txt'),dlvalue(:'mk'||'-1.txt')));
+select regexp_replace(path,'mk-[a-f0-9-]{36}','mk-xxxx') as path, kind
+  from datalink.dl_new_files where path like :'mk'||'%' order by path;
+commit;
+drop table mk;
+set client_min_messages = notice;
+
 update datalink.directory 
    set dirname='www'
  where dirpath='/var/www/datalink/';

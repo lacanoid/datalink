@@ -152,7 +152,7 @@ ERROR:  DATALINK EXCEPTION - external file already linked
 DETAIL:  from public.med.link as '/var/www/datalink/installcheck/test1.txt'
 CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 117 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
-PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 78 at PERFORM
+PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 81 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 99 at assignment
 -- 15.3 Effect of replacing rows in base tables
 update med set link = dlvalue('file:///var/www/datalink/installcheck/utf8.txt'); -- ok
@@ -180,7 +180,7 @@ ERROR:  DATALINK EXCEPTION - external file already linked
 DETAIL:  from public.med.link as '/var/www/datalink/installcheck/test4.txt'
 CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 117 at RAISE
 SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"
-PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 78 at PERFORM
+PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 81 at PERFORM
 PL/pgSQL function datalink.dl_trigger_table() line 99 at assignment
 delete from med;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
@@ -448,6 +448,26 @@ HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/utf8.txt
 drop table lt;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
+-- a file made and linked in the same transaction is permanent: it is
+-- not purged when the transaction commits
+create table mk (id int, link datalink(2));
+NOTICE:  DATALINK DDL:TRIGGER on public.mk
+select '/var/www/datalink/installcheck/mk-'||gen_random_uuid() as mk \gset
+set client_min_messages = error;
+begin;
+insert into mk values (1, datalink.write_text(dlvalue(:'mk'||'-1.txt'),'one'));
+insert into mk values (2, dlreplacecontent(dlvalue(:'mk'||'-2.txt'),dlvalue(:'mk'||'-1.txt')));
+select regexp_replace(path,'mk-[a-f0-9-]{36}','mk-xxxx') as path, kind
+  from datalink.dl_new_files where path like :'mk'||'%' order by path;
+                     path                     | kind 
+----------------------------------------------+------
+ /var/www/datalink/installcheck/mk-xxxx-1.txt | w
+ /var/www/datalink/installcheck/mk-xxxx-2.txt | w
+(2 rows)
+
+commit;
+drop table mk;
+set client_min_messages = notice;
 update datalink.directory 
    set dirname='www'
  where dirpath='/var/www/datalink/';

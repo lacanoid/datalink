@@ -83,7 +83,9 @@ appended, for example `/dir1/dir2/file.ext#ae3cc23d-7a87-419a-b2f8-e6dc9d682d33`
   ends, unless the transaction linked them. With a longer time to live they are purged once it
   has expired.
 
-  Immutable files (linked files, like a recovery copy) are not deleted.
+  Files a committed transaction linked (FILE LINK CONTROL) are permanent, and are kept even
+  if they were unlinked meanwhile. Linked files and immutable files (like a recovery copy)
+  are never deleted.
 
 Files in state `LINK` go into state `LINKED` when successfully linked, otherwise they go into state `ERROR`.
 The error is shown in the `err` column of `datalink.linked_files`.

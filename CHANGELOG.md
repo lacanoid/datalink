@@ -1,5 +1,7 @@
 Version 0.26
 ------------
+- fix: files made with `write_text()`, `dlreplacecontent()` and such, and linked in the same transaction, were purged after commit
+- datalinker never purges a file that is linked
 - much improved `uri_get/set` routines with more options and `extract`
 - `pg_dlfuse` now works for simple writes
 - `dlurlpathwrite` now generates anonymous temporary write access tokens
