@@ -334,6 +334,17 @@ select rev, read_text(link) from datalink.revisions(:'d'||'lk-5.txt');
      | 
 (3 rows)
 
+-- the previous one back in place: RECOVERY YES, no write token needed
+update t5 set link = datalink.revision(link,-1);
+call datalink.commit();
+select read_text(link) from t5;
+ read_text 
+-----------
+ version 2
+(1 row)
+
+update t5 set link = dlpreviouscopy(:'d'||'lk-5.txt#11111111-2222-3333-4444-555555555555');  -- err, no such version
+ERROR:  DATALINK EXCEPTION - referenced file does not exist
 delete from t5;
 call datalink.commit();
 select rev, read_text(link) from datalink.revisions(:'d'||'lk-5.txt');  -- not linked
@@ -354,7 +365,7 @@ select f(:'d'||'lk-5.txt');      -- the original owner
 select read_text(:'d'||'lk-5.txt');
  read_text 
 -----------
- version 4
+ version 2
 (1 row)
 
 -- an older version back in place: WRITE ACCESS ADMIN
@@ -390,20 +401,43 @@ select rev, read_text(link) from datalink.revisions(:'d'||'lk-5b.txt');
 
 update t5b set link = datalink.revision(link,-3);  -- err, no such revision
 ERROR:  DATALINK EXCEPTION - referenced file does not exist
-select * from lf;
-   file    | state  | lco |  err   
------------+--------+-----+--------
- lk-5b.txt | LINKED | 172 | _null_
-(1 row)
-
 drop table t5b;
 call datalink.commit();
-select read_text(:'d'||'lk-5b.txt');
+-- without RECOVERY YES there are no versions to go back to, but a file
+-- can be replaced (WRITE ACCESS TOKEN or ADMIN)
+\! echo version 1 > /var/www/datalink/installcheck/lk-5c.txt
+create table t5c (id int, link datalink(72));  -- DB, ADMIN, NO, RESTORE
+insert into t5c values (1, dlvalue(:'d'||'lk-5c.txt'));
+call datalink.commit();
+select link as v1 from t5c \gset
+update t5c set link = datalink.write_text(link,'version 2');
+call datalink.commit();
+select read_text(link) from t5c;
  read_text 
 -----------
- version 1+
- 
+ version 2
 (1 row)
+
+update t5c set link = dlpreviouscopy(:'v1'::datalink);  -- err, RECOVERY NO
+ERROR:  DATALINK EXCEPTION - invalid write permission for update
+select rev, read_text(link) from datalink.revisions(:'d'||'lk-5c.txt');
+ rev | read_text 
+-----+-----------
+   0 | version 2
+(1 row)
+
+drop table t5c;
+call datalink.commit();
+select read_text(:'d'||'lk-5c.txt');
+ read_text 
+-----------
+ version 2
+(1 row)
+
+select * from lf;
+ file | state | lco | err 
+------+-------+-----+-----
+(0 rows)
 
 ----------------------------------------------------------------------
 -- 6. two writers of one file: the first to update the datalink wins
@@ -438,7 +472,7 @@ select dblink_error_message('other');  -- invalid write token
  ERROR:  DATALINK EXCEPTION - invalid write token                                             +
  DETAIL:  New value doesn't contain a matching write token for update of column public.t6.link+
  HINT:  Supply value with valid write token (DLNEWCOPY) or set write_access to ADMIN          +
- CONTEXT:  PL/pgSQL function datalink.dl_trigger_table() line 79 at RAISE
+ CONTEXT:  PL/pgSQL function datalink.dl_trigger_table() line 98 at RAISE
 (1 row)
 
 select dblink_exec('other','rollback');
@@ -527,7 +561,7 @@ select dblink_error_message('b');   -- linked concurrently
  CONTEXT:  PL/pgSQL function datalink.dl_file_link(datalink.file_path,datalink.dl_token,"char",datalink.dl_lco,regclass,name) line 123 at RAISE+
  SQL statement "SELECT datalink.dl_file_link(my_path,my_token,cons,link_options,regclass,column_name)"                                         +
  PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 81 at PERFORM                                         +
- PL/pgSQL function datalink.dl_trigger_table() line 99 at assignment
+ PL/pgSQL function datalink.dl_trigger_table() line 118 at assignment
 (1 row)
 
 select dblink_disconnect('a'), dblink_disconnect('b');

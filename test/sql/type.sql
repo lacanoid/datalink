@@ -14,9 +14,9 @@ select dlvalue('file:///tmp','URL','Example file datalink #2');
 select dlvalue('file:///tmp/a/b/c/d/../../x/y','URL','Example file datalink #3');
 
 select dlvalue('favicon.ico',dlvalue('http://www.ljudmila.org/index.html'));
-select dlvalue('test3.txt#11111111-2222-3333-4444-abecedabeced',dlvalue('/var/www/datalink/'),'Comment');
-select dlurlpath(dlvalue('test3.txt#11111111-2222-3333-4444-abecedabeced',dlvalue('/var/www/datalink/')));
-select dlurlpathonly(dlvalue('test3.txt#11111111-2222-3333-4444-abecedabeced',dlvalue('/var/www/datalink/')));
+select dlvalue('installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced',dlvalue('/var/www/datalink/'),'Comment');
+select dlurlpath(dlvalue('installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced',dlvalue('/var/www/datalink/')));
+select dlurlpathonly(dlvalue('installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced',dlvalue('/var/www/datalink/')));
 
 select dlvalue(null,null,'a comment');
 
@@ -24,20 +24,20 @@ select dlcomment(dlvalue('http://www.ljudmila.org/','URL','Example datalink'));
 select dlurlcomplete(dlvalue('http://www.ljudmila.org/','URL','Example datalink'));
 select dlurlcompleteonly(dlvalue('http://www.ljudmila.org/','URL','Example datalink'));
 
-select dlpreviouscopy(dlvalue('/var/www/datalink/test3.txt#11111111-2222-3333-4444-abecedabeced'),0);
-select dlpreviouscopy(dlvalue('/var/www/datalink/test3.txt#11111111-2222-3333-4444-abecedabeced'),1);
-select dlnewcopy(dlvalue('/var/www/datalink/test3.txt#11111111-2222-3333-4444-abecedabeced'),0)::jsonb - 'b';
-select dlnewcopy(dlvalue('/var/www/datalink/test3.txt#11111111-2222-3333-4444-abecedabeced'),1)::jsonb - 'b';
+select dlpreviouscopy(dlvalue('/var/www/datalink/installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced'),0);
+select dlpreviouscopy(dlvalue('/var/www/datalink/installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced'),1);
+select dlnewcopy(dlvalue('/var/www/datalink/installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced'),0)::jsonb - 'b';
+select dlnewcopy(dlvalue('/var/www/datalink/installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced'),1)::jsonb - 'b';
 
-select dlpreviouscopy(dlnewcopy(dlvalue('/var/www/datalink/test3.txt#11111111-2222-3333-4444-abecedabeced'),0),0)::jsonb - 'b';
-select dlpreviouscopy(dlnewcopy(dlvalue('/var/www/datalink/test3.txt#11111111-2222-3333-4444-abecedabeced'),1),0)::jsonb - 'b';
-select dlpreviouscopy(dlnewcopy(dlvalue('/var/www/datalink/test3.txt#11111111-2222-3333-4444-abecedabeced'),0),1)::jsonb - 'b';
-select dlpreviouscopy(dlnewcopy(dlvalue('/var/www/datalink/test3.txt#11111111-2222-3333-4444-abecedabeced'),1),1);
+select dlpreviouscopy(dlnewcopy(dlvalue('/var/www/datalink/installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced'),0),0)::jsonb - 'b';
+select dlpreviouscopy(dlnewcopy(dlvalue('/var/www/datalink/installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced'),1),0)::jsonb - 'b';
+select dlpreviouscopy(dlnewcopy(dlvalue('/var/www/datalink/installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced'),0),1)::jsonb - 'b';
+select dlpreviouscopy(dlnewcopy(dlvalue('/var/www/datalink/installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced'),1),1);
 
-select dlnewcopy(dlpreviouscopy(dlvalue('/var/www/datalink/test3.txt#11111111-2222-3333-4444-abecedabeced'),0),0)::jsonb - 'b';
-select dlnewcopy(dlpreviouscopy(dlvalue('/var/www/datalink/test3.txt#11111111-2222-3333-4444-abecedabeced'),1),0)::jsonb - 'b';
-select dlnewcopy(dlpreviouscopy(dlvalue('/var/www/datalink/test3.txt#11111111-2222-3333-4444-abecedabeced'),0),1)::jsonb - 'b';
-select dlnewcopy(dlpreviouscopy(dlvalue('/var/www/datalink/test3.txt#11111111-2222-3333-4444-abecedabeced'),1),1)::jsonb - 'b';
+select dlnewcopy(dlpreviouscopy(dlvalue('/var/www/datalink/installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced'),0),0)::jsonb - 'b';
+select dlnewcopy(dlpreviouscopy(dlvalue('/var/www/datalink/installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced'),1),0)::jsonb - 'b';
+select dlnewcopy(dlpreviouscopy(dlvalue('/var/www/datalink/installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced'),0),1)::jsonb - 'b';
+select dlnewcopy(dlpreviouscopy(dlvalue('/var/www/datalink/installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced'),1),1)::jsonb - 'b';
 
 select dlnewcopy(dlvalue('http://www.ljudmila.org/'),0)::jsonb - 'b';
 select (dlnewcopy(dlvalue('http://www.ljudmila.org'),1))::jsonb->>'b' is not null;

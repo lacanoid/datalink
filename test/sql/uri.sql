@@ -97,7 +97,7 @@ select link,
   from d;
 
 with d as (
- select 'file:///var/www/datalink/test3.txt#11111111-2222-3333-4444-abecedabeced' as link
+ select 'file:///var/www/datalink/installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced' as link
 )
 select link,
        dlurlcomplete(link),
@@ -107,7 +107,7 @@ select link,
   from d;
 
 with d as (
- select dlvalue('file:///var/www/datalink/test3.txt#11111111-2222-3333-4444-abecedabeced') as link
+ select dlvalue('file:///var/www/datalink/installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced') as link
 )
 select link,
        dlurlcomplete(link),
@@ -117,7 +117,7 @@ select link,
   from d;
 
 with d as (
- select dlpreviouscopy(dlvalue('file:///var/www/datalink/test3.txt#11111111-2222-3333-4444-abecedabeced')) as link
+ select dlpreviouscopy(dlvalue('file:///var/www/datalink/installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced')) as link
 )
 select link,
        dlurlcomplete(link),

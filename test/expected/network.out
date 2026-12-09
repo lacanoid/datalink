@@ -25,7 +25,7 @@ URL:  http://blah
 DETAIL:  CURL error 6 - Couldn't resolve host name
 HINT:  make sure URL is correct and referenced file actually exists
 CONTEXT:  PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 49 at RAISE
-PL/pgSQL function datalink.dl_trigger_table() line 99 at assignment
+PL/pgSQL function datalink.dl_trigger_table() line 118 at assignment
 select dlurlcomplete(link), link::jsonb->>'b' is not null as has_token from web_links;
        dlurlcomplete        | has_token 
 ----------------------------+-----------

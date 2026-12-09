@@ -80,7 +80,8 @@ cannot be linked again with other link control options.
 With INTEGRITY ALL or SELECTIVE, the file or web resource must exist when it is stored.
 DETAIL gives the reason (for web URLs the curl error or HTTP status). Also when the link control
 options of a column with such values are changed to INTEGRITY ALL or SELECTIVE.
-Also from `datalink.revision()`, for a revision which does not exist.
+Also from `datalink.revision()`, for a revision which does not exist, and when an earlier version
+which does not exist is to be put back in place.
 
 ### HW004 DATALINK EXCEPTION - invalid write token
 
@@ -105,8 +106,9 @@ owner of the table, also for superusers (see [Security](security.md)).
 
 ### HW006 DATALINK EXCEPTION - invalid write permission for update
 
-You are trying to update a datalink column with WRITE ACCESS BLOCKED option.
-Use WRITE ACCESS ADMIN or TOKEN to replace files.
+- the column has WRITE ACCESS BLOCKED. Use WRITE ACCESS ADMIN or TOKEN to replace files.
+- an earlier version is to be put back in place (`DLPREVIOUSCOPY()` of a version from
+  `datalink.revisions()`), and the column does not have RECOVERY YES, so no versions are kept.
 
 ### HW007 DATALINK EXCEPTION - referenced file not valid
 
