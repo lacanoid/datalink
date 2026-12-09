@@ -63,6 +63,10 @@ General errors:
   options needs an empty column. Should not happen any more: all changes are now made with values.
 - `Temporary table ... cannot have a datalink column with INTEGRITY ALL` - files linked from a
   temporary table would stay linked when it is gone. Use a regular table.
+- `CREATE TABLE AS cannot copy datalinks with INTEGRITY ALL` (or `SELECT INTO`) - the values would
+  be copied before the datalink triggers exist, so the files would not be linked. Create the table
+  first and use `INSERT ... SELECT`, or cast the column to `datalink` (no link control).
+  `WITH NO DATA` works.
 - `unknown link state` - an internal error.
 
 ### HW000 DATALINK EXCEPTION - waiting for datalinker

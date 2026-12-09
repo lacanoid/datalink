@@ -1,5 +1,7 @@
 Version 0.26
 ------------
+- `CREATE TABLE AS` and `SELECT INTO` are refused when they would copy datalinks with INTEGRITY ALL, which would not be linked
+- a role named in `datalink.directory` (owner, grantee or grantor) cannot be dropped; `DROP OWNED BY` removes it from there
 - a file unlinked and linked again before the datalinker got to it, into a column with other link control options (also in the same update), is relinked with the new options, instead of failing with "external file already linked"
 - `modlco()` (`update datalink.columns`) makes any change of link control options with values present: changes which concern the files (READ ACCESS, WRITE ACCESS FS to other or back, RECOVERY NO to YES, ON UNLINK to DELETE) relink them with the new options and all their checks (e.g. DELETE privilege); before, some were refused, and ON UNLINK DELETE had no effect. Other changes only update the database, as before
 - datalinker: a link whose options were changed meanwhile is retried with the new options

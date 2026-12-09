@@ -1126,6 +1126,8 @@ AS $$
 declare
  obj record;
  js json;
+ has_values boolean;
+ roles oid[];
 begin
 -- RAISE NOTICE 'DATALINK EVENT [%] TAG [%] ROLE % %', tg_event, tg_tag, current_role, current_setting('is_superuser');
 
@@ -1133,6 +1135,29 @@ begin
 
  if tg_tag in ('CREATE TABLE','CREATE TABLE AS','SELECT INTO','ALTER TABLE') 
  then
+  -- create table as and select into copy the values before the triggers exist,
+  -- so the files would not be linked from the new table
+  if tg_tag in ('CREATE TABLE AS','SELECT INTO') then
+   for obj in
+     select c.regclass, c.column_name
+       from pg_event_trigger_ddl_commands() d
+       join datalink.dl_columns c on (c.regclass = d.objid)
+       join datalink.link_control_options o on (o.lco = c.lco)
+      where d.object_type = 'table' and o.integrity = 'ALL'
+   loop
+     execute format('select exists (select from %s where %I is not null)',
+                    obj.regclass, obj.column_name)
+        into has_values;
+     if has_values then
+       raise exception 'DATALINK EXCEPTION'
+             using errcode = 'HW000',
+             detail = format('%s cannot copy datalinks with INTEGRITY ALL into %s (%I)',
+                             tg_tag, obj.regclass, obj.column_name),
+             hint = 'create the table first, then use INSERT ... SELECT, or cast the column to datalink';
+     end if;
+   end loop;
+  end if;
+
   -- update triggers on tables with datalinks
    for obj in select * from datalink.dl_trigger_advice()
    where not valid
@@ -1186,6 +1211,23 @@ begin
    end loop;
  end if; -- tg_tag in (...)
 
+ if tg_tag = 'DROP OWNED' then
+  -- DROP OWNED BY revoked SELECT on datalink.dl_directory_roles from the roles,
+  -- so remove them from datalink.directory too
+  roles := array(select datalink.dl_directory_roles_unmarked());
+  if cardinality(roles) > 0 then
+   update datalink.dl_directory d
+      set dirowner = case when dirowner::oid = any(roles) then null else dirowner end,
+          diracl = (select array_agg(a)
+                      from unnest(d.diracl) a
+                     where not exists (select from aclexplode(array[a]) e
+                                        where e.grantee = any(roles) or e.grantor = any(roles)))
+    where dirowner::oid = any(roles)
+       or exists (select from aclexplode(nullif(d.diracl,'{}')) e
+                   where e.grantee = any(roles) or e.grantor = any(roles));
+  end if;
+ end if; -- drop owned
+
  elsif tg_event = 'sql_drop' then
   -- unlink files referenced by dropped tables
   for obj in
@@ -1226,7 +1268,8 @@ alter function dl_trigger_event() owner to postgres;
 --------------------------------------------------------------- ---------------
 
 create event trigger datalink_event_trigger_end on ddl_command_end
-when tag in ('CREATE TABLE','CREATE TABLE AS','SELECT INTO','ALTER TABLE') 
+when tag in ('CREATE TABLE','CREATE TABLE AS','SELECT INTO','ALTER TABLE',
+             'DROP OWNED') 
 execute procedure dl_trigger_event();
 
 create event trigger datalink_event_trigger_drop
@@ -3518,6 +3561,77 @@ begin
      and ( a.grantee = $3 or $3 is null );
 end
 $$;
+
+--------------------------------------------------------------- ---------------
+-- roles named in datalink.directory cannot be dropped
+--------------------------------------------------------------- ---------------
+
+-- PostgreSQL does not know that roles are named in datalink.directory.
+-- Each such role gets SELECT on this table, which PostgreSQL does know about,
+-- so DROP ROLE fails while a role is named. DROP OWNED BY revokes it, and then
+-- dl_trigger_event() removes the role from datalink.directory.
+create table dl_directory_roles ();
+comment on table dl_directory_roles
+     is 'Roles named in datalink.directory have SELECT here, so that they cannot be dropped';
+
+-- roles named in datalink.directory (not PUBLIC, nor roles which do not exist)
+create function dl_directory_roles_named() returns setof oid
+language sql stable as $$
+  select r.oid from pg_catalog.pg_roles r
+   where r.oid in (select dirowner::oid from datalink.dl_directory
+                   union all
+                   select e.grantee from datalink.dl_directory d, aclexplode(nullif(d.diracl,'{}')) e
+                   union all
+                   select e.grantor from datalink.dl_directory d, aclexplode(nullif(d.diracl,'{}')) e)
+$$ set search_path=pg_catalog,pg_temp;
+
+-- roles with SELECT on datalink.dl_directory_roles, and its owner
+create function dl_directory_roles_marked() returns setof oid
+language sql stable as $$
+  select c.relowner from pg_catalog.pg_class c
+   where c.oid = 'datalink.dl_directory_roles'::regclass
+  union
+  select e.grantee from pg_catalog.pg_class c, aclexplode(nullif(c.relacl,'{}')) e
+   where c.oid = 'datalink.dl_directory_roles'::regclass
+     and e.privilege_type = 'SELECT'
+$$ set search_path=pg_catalog,pg_temp;
+
+-- roles named in datalink.directory, but without SELECT on datalink.dl_directory_roles
+create function dl_directory_roles_unmarked() returns setof oid
+language sql stable as $$
+  select datalink.dl_directory_roles_named()
+  except
+  select datalink.dl_directory_roles_marked()
+$$ set search_path=pg_catalog,pg_temp;
+
+-- grant SELECT on datalink.dl_directory_roles to the roles named in datalink.directory,
+-- and revoke it from the others
+create function dl_trigger_directory_roles() returns trigger
+language plpgsql security definer as $$
+declare
+  r oid;
+begin
+  for r in select datalink.dl_directory_roles_unmarked() loop
+    execute format('grant select on datalink.dl_directory_roles to %I',
+                   (select rolname from pg_roles where oid = r));
+  end loop;
+  for r in select datalink.dl_directory_roles_marked()
+           except
+           select datalink.dl_directory_roles_named()
+  loop
+    if r <> (select relowner from pg_class where oid = 'datalink.dl_directory_roles'::regclass) then
+      execute format('revoke select on datalink.dl_directory_roles from %I',
+                     (select rolname from pg_roles where oid = r));
+    end if;
+  end loop;
+  return null;
+end
+$$ set search_path=pg_catalog,pg_temp;
+alter function dl_trigger_directory_roles() owner to postgres;
+
+create trigger dl_directory_roles
+after insert or update or delete or truncate on dl_directory
+for each statement execute procedure dl_trigger_directory_roles();
 
 --------------------------------------------------------------- ---------------
 -- inquire file access permitions

@@ -63,7 +63,7 @@ NOTICE:  DATALINK DDL:TRIGGER on modlco_tmp1
 ERROR:  DATALINK EXCEPTION
 DETAIL:  Temporary table modlco_tmp1 cannot have a datalink column with INTEGRITY ALL (link)
 HINT:  use a regular table
-CONTEXT:  PL/pgSQL function datalink.dl_trigger_event() line 57 at RAISE
+CONTEXT:  PL/pgSQL function datalink.dl_trigger_event() line 82 at RAISE
 create temp table modlco_tmp2 (link datalink);
 update datalink.columns set integrity='ALL'
  where table_name='modlco_tmp2' and column_name='link'; -- error
@@ -78,7 +78,7 @@ NOTICE:  DATALINK DDL:TRIGGER on modlco_tmp2
 ERROR:  DATALINK EXCEPTION
 DETAIL:  Temporary table modlco_tmp2 cannot have a datalink column with INTEGRITY ALL (link2)
 HINT:  use a regular table
-CONTEXT:  PL/pgSQL function datalink.dl_trigger_event() line 57 at RAISE
+CONTEXT:  PL/pgSQL function datalink.dl_trigger_event() line 82 at RAISE
 update datalink.columns set integrity='SELECTIVE'
  where table_name='modlco_tmp2' and column_name='link'; -- ok
 NOTICE:  DATALINK DDL:TRIGGER on modlco_tmp2

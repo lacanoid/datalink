@@ -96,6 +96,12 @@ Currently supported directory privileges:
 
 See [Security](security.md).
 
+A role named in `datalink.directory` (as `dirowner`, grantee or grantor) cannot be dropped:
+it gets `SELECT` on the table `datalink.dl_directory_roles`, so `DROP ROLE` fails with
+`privileges for table dl_directory_roles`. Run `DROP OWNED BY role` in the datalink database
+first; this also removes the role from `datalink.directory` and `datalink.access`. Do not grant
+or revoke privileges on `datalink.dl_directory_roles` by hand.
+
 ### datalinker options
 
 These specify details on how [datalinker](pg_datalinker.md) should work.

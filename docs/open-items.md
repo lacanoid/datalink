@@ -109,7 +109,8 @@ Open bugs and bug-like items moved here from `ROADMAP.md`.
 Bugs:
 
 - **`create table as` / `select into`** load the data before the datalink
-  triggers exist, so those values are not linked. Forbid for link control > 0?
+  triggers exist. With INTEGRITY ALL they are refused; with SELECTIVE the
+  copied values are not checked.
 - **DLPREVIOUSCOPY** with respect to the old token, `has_token` and read
   access; possibly broken for `has_token = 0`. Not checked.
 - **Link states.** What should ERROR → ? do. (UNLINK → LINK with other

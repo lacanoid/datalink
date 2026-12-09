@@ -125,6 +125,9 @@ select p.pronamespace::regnamespace,p.oid::regprocedure,l.lanname,obj_descriptio
  datalink     | dl_datalink_ref(datalink,dl_lco,regclass,name)                                               | plpgsql  | 
  datalink     | dl_datalink_send(datalink)                                                                   | internal | 
  datalink     | dl_datalink_unref(datalink,dl_lco,regclass,name)                                             | plpgsql  | 
+ datalink     | dl_directory_roles_marked()                                                                  | sql      | 
+ datalink     | dl_directory_roles_named()                                                                   | sql      | 
+ datalink     | dl_directory_roles_unmarked()                                                                | sql      | 
  datalink     | dl_file_done(datalink,boolean,whoami)                                                        | plpgsql  | 
  datalink     | dl_file_link(file_path,dl_token,"char",dl_lco,regclass,name)                                 | plpgsql  | 
  datalink     | dl_file_new(file_path,"char",datalink,dl_token,timestamp with time zone,jsonb,whoami)        | plpgsql  | 
@@ -136,6 +139,7 @@ select p.pronamespace::regnamespace,p.oid::regprocedure,l.lanname,obj_descriptio
  datalink     | dl_trigger_advice()                                                                          | sql      | 
  datalink     | dl_trigger_columns()                                                                         | plpgsql  | 
  datalink     | dl_trigger_directory()                                                                       | plpgsql  | 
+ datalink     | dl_trigger_directory_roles()                                                                 | plpgsql  | 
  datalink     | dl_trigger_event()                                                                           | plpgsql  | 
  datalink     | dl_trigger_table()                                                                           | plpgsql  | 
  datalink     | dl_url(datalink)                                                                             | sql      | 
@@ -147,6 +151,6 @@ select p.pronamespace::regnamespace,p.oid::regprocedure,l.lanname,obj_descriptio
  datalink     | require_datalinker(integer,text)                                                             | plpgsql  | 
  datalink     | revoke(text,file_path,name)                                                                  | plpgsql  | 
  datalink     | uuid_generate_v4()                                                                           | c        | 
-(122 rows)
+(126 rows)
 
 truncate datalink.dl_directory;  -- clean for tests

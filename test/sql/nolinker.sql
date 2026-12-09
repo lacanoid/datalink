@@ -63,9 +63,15 @@ update sample_datalinks6
 update sample_datalinks6 set link2 = link, link = null;
 update sample_datalinks6 set link2 = null, link = link2;
 
+-- the values would be copied before the triggers exist, so they would not be linked
 create table sample_datalinks7 as 
 select * 
-  from sample_datalinks6;
+  from sample_datalinks6; -- error
+select * into sample_datalinks7 from sample_datalinks6; -- error
+create table sample_datalinks7 as select * from sample_datalinks6 with no data; -- ok, empty
+drop table sample_datalinks7;
+create table sample_datalinks7 as select link::datalink as link from sample_datalinks6; -- ok, no link control
+drop table sample_datalinks7;
 
 truncate sample_datalinks6;
 
@@ -142,7 +148,13 @@ select dirpath,privilege_type,grantee from datalink.access;
 insert into datalink.access (dirpath,grantee,privilege_type) values ('/var/www/datalink/','dl_access_test','DELETE');
 select dirpath,privilege_type,grantee from datalink.access;
 
-drop role dl_access_test;
+savepoint before_drop;
+drop role dl_access_test; -- error, still named in datalink.access
+rollback to savepoint before_drop;
+insert into datalink.access (dirpath,grantee,privilege_type) values ('/var/www/datalink/','PUBLIC','SELECT');
+drop owned by dl_access_test; -- removes it from datalink.access
+select dirpath,privilege_type,grantee from datalink.access;
+drop role dl_access_test; -- ok
 rollback;
 
 insert into datalink.access (dirpath,grantee,privilege_type) values ('/var/www/datalink/','PUBLIC','KIKI');
