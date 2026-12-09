@@ -8,50 +8,50 @@ DATALINK is special SQL type intended to store references to external files in t
 Only references to external files are stored in the database, not the content of the files themselves.
 Files are addressed with Uniform Resource Locators (URLs).
 
-For detailed documentation see [Datalink manual](https://github.com/lacanoid/datalink/blob/master/docs/README.md).
+For detailed documentation see [Datalink manual](docs/README.md).
 For a short tour, see [Getting started](docs/primer.md).
 
 The standard states: "The purpose of datalinks is to provide a mechanism to synchronize the integrity control, recovery, and access control of the files and the SQL-data associated with them. "
 
 Currently, it implements the following:
-- SQL/MED DATALINK type, currently defined as a base type (a variant of jsonb)
-- SQL/MED DATALINK constructors DLVALUE, DLPREVIOUSCOPY and DLNEWCOPY 
-- SQL/MED functions DLURLCOMPLETE, DLURLCOMPLETEONLY
-- SQL/MED functions DLURLPATH, DLURLPATHONLY
-- SQL/MED functions DLURLSCHEME, DLURLSERVER
-- DLURLPATHWRITE function
-- DLREPLACECONTENT function, can be used to copy and download files
-- DLLINKTYPE function
-- DLCOMMENT function
-- Setting of [*link control options*](https://wiki.postgresql.org/wiki/DATALINK#Datalink_attributes_per_SQL_spec) (LCOs) with `UPDATE DATALINK.COLUMNS` or by using type modifier (i.e. `datalink(52)`)
+- SQL/MED [DATALINK type](docs/type.md), currently defined as a base type (a variant of jsonb)
+- SQL/MED DATALINK constructors [DLVALUE](docs/functions.md#user-content-dlvalue-address-text---link_type-text---comment-text-----datalink), [DLPREVIOUSCOPY](docs/functions.md#user-content-dlpreviouscopy-datalink---has_token-integer----datalink) and [DLNEWCOPY](docs/functions.md#user-content-dlnewcopy-datalink---has_token-integer----datalink)
+- SQL/MED functions [DLURLCOMPLETE](docs/functions.md#user-content-dlurlcomplete-datalink---time_to_live-interval----text), [DLURLCOMPLETEONLY](docs/functions.md#user-content-dlurlcompleteonly-datalink---text)
+- SQL/MED functions [DLURLPATH](docs/functions.md#user-content-dlurlpath-datalink---time_to_live-interval----text), [DLURLPATHONLY](docs/functions.md#user-content-dlurlpathonly-datalink---text)
+- SQL/MED functions [DLURLSCHEME](docs/functions.md#user-content-dlurlscheme-datalink---text), [DLURLSERVER](docs/functions.md#user-content-dlurlserver-datalink---text)
+- [DLURLPATHWRITE](docs/functions.md#user-content-dlurlpathwrite-datalink---time_to_live-interval----text) function
+- [DLREPLACECONTENT](docs/functions.md#user-content-dlreplacecontent-target-datalink-source-datalink---datalink) function, can be used to copy and download files
+- [DLLINKTYPE](docs/functions.md#user-content-dllinktype-datalink---text) function
+- [DLCOMMENT](docs/functions.md#user-content-dlcomment-datalink---text) function
+- Setting of [*link control options*](https://wiki.postgresql.org/wiki/DATALINK#Datalink_attributes_per_SQL_spec) (LCOs) with [`UPDATE DATALINK.COLUMNS`](docs/type.md) or by using type modifier (i.e. `datalink(52)`)
 - Event and other triggers to make all of this 'just work'
 - Token generator (uses uuid-ossp)
-- LCO: NO LINK CONTROL - only check for valid URLs and normalize them
-- LCO: FILE LINK CONTROL INTEGRITY SELECTIVE - check if file exists with CURL HEAD, this also works for web
-- LCO: FILE LINK CONTROL INTEGRITY ALL - keep track of linked files in `datalink.dl_linked_files` table
-- Simple file manager (datalinker) to provide other LCOs, see below
-- Simple file filter (FUSE filesystem) to authenticate READ ACCESS DB datalinks
+- LCO: [NO LINK CONTROL](docs/type.md#user-content-lco0-no-link-control) - only check for valid URLs and normalize them
+- LCO: FILE LINK CONTROL [INTEGRITY SELECTIVE](docs/type.md#user-content-lcoxx1-integrity-selective) - check if file exists with CURL HEAD, this also works for web
+- LCO: FILE LINK CONTROL [INTEGRITY ALL](docs/type.md#user-content-lcoxx2-integrity-all) - keep track of linked files in `datalink.dl_linked_files` table
+- Simple file manager ([datalinker](docs/pg_datalinker.md)) to provide other LCOs, see below
+- Simple file filter ([FUSE filesystem](docs/dlff.md)) to authenticate READ ACCESS DB datalinks
 
 With datalinker:
-- LCO: READ ACCESS DB - make file owned by database (chown, chmod)
-- LCO: WRITE ACCESS BLOCKED - make file immutable (chattr +i on extfs), forbid datalink column updates
-- LCO: WRITE ACCESS ADMIN - make file immutable, allow datalink column updates
-- LCO: WRITE ACCESS TOKEN - make file immutable, allow column updates only with matching write token
-- LCO: RECOVERY YES - backup and restore of linked file contents, point in time recovery
+- LCO: [READ ACCESS DB](docs/type.md#user-content-lcox5x-read-access-db) - make file owned by database (chown, chmod)
+- LCO: [WRITE ACCESS BLOCKED](docs/type.md#user-content-lcox1x-write-access-blocked) - make file immutable (chattr +i on extfs), forbid datalink column updates
+- LCO: [WRITE ACCESS ADMIN](docs/type.md#user-content-lcox7x-write-access-admin) - make file immutable, allow datalink column updates
+- LCO: [WRITE ACCESS TOKEN](docs/type.md#user-content-lcox6x-write-access-token) - make file immutable, allow column updates only with matching write token
+- LCO: [RECOVERY YES](docs/type.md#user-content-lco1xx3xx-recovery-yes) - backup and restore of linked file contents, point in time recovery
 - LCO: ON UNLINK RESTORE - restore file permissions upon unlink
-- LCO: ON UNLINK DELETE - delete file when no longer referenced
+- LCO: [ON UNLINK DELETE](docs/type.md#user-content-lco2xx3xx-on-unlink-delete) - delete file when no longer referenced
 
 Missing features:
 - SQL/MED function DLURLCOMPLETEWRITE
 
 Extra features not in SQL standard:
-- URI handling functions `uri_get()` and `uri_set()`, uses [pguri](https://github.com/lacanoid/pguri)
-- PlPerlu interface `curl_get()` to [curl](https://curl.se/) via [WWW::Curl](https://metacpan.org/pod/WWW::Curl)
-- Functions for transactional file reading and writing by normal (non superuser) users
-- Directory and role based permission management for file system access control
-- Directory to URL mapping
-- Foreign server support for file:// URLs (for files on other postgres_fdw foreign servers)
-- Compatibility functions from other databases
+- [URI handling functions](docs/functions.md#user-content-uri-manipulation) `uri_get()` and `uri_set()`, uses [pguri](https://github.com/lacanoid/pguri)
+- PlPerlu interface [`curl_get()`](docs/functions.md#user-content-web-access) to [curl](https://curl.se/) via [WWW::Curl](https://metacpan.org/pod/WWW::Curl)
+- Functions for [transactional file reading and writing](docs/functions.md#user-content-reading-files) by [normal (non superuser) users](docs/security.md)
+- [Directory and role based permission management](docs/configuration.md) for file system access control
+- [Directory to URL mapping](docs/dlff.md)
+- [Foreign server support](docs/foreign_server.md) for file:// URLs (for files on other postgres_fdw foreign servers)
+- [Compatibility functions](docs/functions.md#user-content-incompatibility-functions) from other databases
 
 This extension uses a number of advanced Postgres features for implementation,
 including custom types, transactions, jsonb, triggers, updatable views, uuids, listen/notify, file_fdw, plperlu, dblink, advisory locks...
@@ -96,12 +96,12 @@ Besides the extension, `make install` installs these programs:
 
 | Program          | Purpose                                                              |
 |------------------|----------------------------------------------------------------------|
-| `dlfs`           | control program for administrators (start here)                      |
-| `pg_datalinker`  | the datalinker, a daemon which changes the linked files               |
-| `pg_dlfuse`      | the file system `/dlfs`, which gives access to files with tokens      |
-| `dlcat`          | reads a file with a token, where `/dlfs` cannot be used               |
-| `pg_dlreconcile` | checks that linked files are in step with the database (`dlfs check`) |
-| `pg_dlbackup`    | backs up and restores a database together with its linked files       |
+| [`dlfs`](docs/dlfs.md) | control program for administrators (start here)                      |
+| [`pg_datalinker`](docs/pg_datalinker.md) | the datalinker, a daemon which changes the linked files               |
+| [`pg_dlfuse`](docs/dlff.md) | the file system `/dlfs`, which gives access to files with tokens      |
+| [`dlcat`](docs/dlff.md#user-content-dlcat) | reads a file with a token, where `/dlfs` cannot be used               |
+| [`pg_dlreconcile`](docs/recovery.md) | checks that linked files are in step with the database (`dlfs check`) |
+| [`pg_dlbackup`](docs/backup.md) | backs up and restores a database together with its linked files       |
 
 It also installs the systemd services `pg_datalinker` and `pg_dlfuse`, the prefix file
 `/etc/postgresql-common/pg_datalinker.prefix` and an Apache configuration `datalink.conf`
@@ -155,37 +155,39 @@ to set them instead.
            recovery='YES', on_unlink='RESTORE'
      where table_name='sample_datalinks' and column_name='link';
 
-If the datalink column already contains data when changing options then there are some limitiations.
-It is best to set options in advance, before storing any data.
+Options can be changed also when the column already contains data: where a change concerns the files,
+they are relinked with the new options, see [Changing options of a column with values](docs/type.md#user-content-changing-options-of-a-column-with-values).
 
-For further examples see [Datalink manual](https://github.com/lacanoid/datalink/blob/master/docs/README.md).
+For further examples see [Datalink manual](docs/README.md).
             
 DATALINK functions
 ==================
 
+All functions are described in [Functions](docs/functions.md).
+
 Constructors for values of type datalink:
 
-- `DLVALUE(url[,link_type][,comment]) → datalink` (for INSERT)
-- `DLNEWCOPY(datalink,tokenp) → datalink` (for UPDATE)
-- `DLPREVIOUSCOPY(datalink,tokenp) → datalink` (for UPDATE)
-- `DLREPLACECONTENT(datalink,datalink) → datalink` (for INSERT and UPDATE)
+- [`DLVALUE(url[,link_type][,comment]) → datalink`](docs/functions.md#user-content-dlvalue-address-text---link_type-text---comment-text-----datalink) (for INSERT)
+- [`DLNEWCOPY(datalink,tokenp) → datalink`](docs/functions.md#user-content-dlnewcopy-datalink---has_token-integer----datalink) (for UPDATE)
+- [`DLPREVIOUSCOPY(datalink,tokenp) → datalink`](docs/functions.md#user-content-dlpreviouscopy-datalink---has_token-integer----datalink) (for UPDATE)
+- [`DLREPLACECONTENT(datalink,datalink) → datalink`](docs/functions.md#user-content-dlreplacecontent-target-datalink-source-datalink---datalink) (for INSERT and UPDATE)
 
 Functions for extracting information from datalink type:
 
-- `DLURLCOMPLETE(datalink) → url`
-- `DLURLCOMPLETEONLY(datalink) → url`
-- `DLURLPATH(datalink) → path`
-- `DLURLPATHONLY(datalink) → path`
-- `DLURLPATHWRITE(datalink) → path`
-- `DLURLSERVER(datalink) → text`
-- `DLURLSCHEME(datalink) → text`
-- `DLCOMMENT(datalink) → text`
-- `DLLINKTYPE(datalink) → text`
+- [`DLURLCOMPLETE(datalink) → url`](docs/functions.md#user-content-dlurlcomplete-datalink---time_to_live-interval----text)
+- [`DLURLCOMPLETEONLY(datalink) → url`](docs/functions.md#user-content-dlurlcompleteonly-datalink---text)
+- [`DLURLPATH(datalink) → path`](docs/functions.md#user-content-dlurlpath-datalink---time_to_live-interval----text)
+- [`DLURLPATHONLY(datalink) → path`](docs/functions.md#user-content-dlurlpathonly-datalink---text)
+- [`DLURLPATHWRITE(datalink) → path`](docs/functions.md#user-content-dlurlpathwrite-datalink---time_to_live-interval----text)
+- [`DLURLSERVER(datalink) → text`](docs/functions.md#user-content-dlurlserver-datalink---text)
+- [`DLURLSCHEME(datalink) → text`](docs/functions.md#user-content-dlurlscheme-datalink---text)
+- [`DLCOMMENT(datalink) → text`](docs/functions.md#user-content-dlcomment-datalink---text)
+- [`DLLINKTYPE(datalink) → text`](docs/functions.md#user-content-dllinktype-datalink---text)
 
 See also
 --------
-- [Datalink manual](https://github.com/lacanoid/datalink/blob/master/docs/README.md) 
-- [Slides on design](https://github.com/lacanoid/datalink/blob/master/docs/datalink.pdf) of datalink for Postgres (old)
+- [Datalink manual](docs/README.md)
+- [Slides on design](docs/datalink.pdf) of datalink for Postgres (old)
 - [Tests contain some examples](test/sql)
 - https://wiki.postgresql.org/wiki/DATALINK
 - [SQL/MED standard](http://www.wiscorp.com/sql20nn.zip)

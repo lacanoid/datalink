@@ -91,7 +91,7 @@ When link control is `FILE` (type modifier is distinct from 0) then datalink tri
 These take care of managing datalinks as they are stored.
 
 Once the datalink columns are created, one can change control options by updating `datalink.columns` with
-the SQL UPDATE statement. Changing the options has some limitiations when datalink values are already present in the table.
+the SQL UPDATE statement (or with the function `datalink.modlco(table, column, lco)`).
 
     mydb=# update datalink.columns set write_access='ADMIN' where table_name='t';
     UPDATE 1
@@ -99,7 +99,7 @@ the SQL UPDATE statement. Changing the options has some limitiations when datali
                         Table "public.t"
     Column |     Type      | Collation | Nullable | Default 
     --------+---------------+-----------+----------+---------
-    link   | datalink(162) |           |          | 
+    link   | datalink(72)  |           |          | 
 
     mydb=# select * from datalink.columns where table_name='t';
     table_name | column_name | link_control | integrity | read_access | write_access | recovery | on_unlink 
@@ -108,6 +108,35 @@ the SQL UPDATE statement. Changing the options has some limitiations when datali
 
 
 Note that updating `datalink.columns` has changed the type modifier on the column.
+
+### Changing options of a column with values
+
+Options can be changed also when the column has values. What happens depends on the change:
+
+| Change | With values present |
+|---|---|
+| WRITE ACCESS between BLOCKED, TOKEN and ADMIN; RECOVERY YES to NO; ON UNLINK DELETE to RESTORE | only the database is changed, at once. Nothing is done to the files |
+| READ ACCESS FS ↔ DB; WRITE ACCESS FS ↔ BLOCKED, TOKEN, ADMIN; RECOVERY NO to YES; ON UNLINK to DELETE | the files are **relinked** |
+| INTEGRITY ALL to SELECTIVE or NONE | the files are unlinked: restored as they were before they were linked, never deleted |
+| INTEGRITY NONE or SELECTIVE to ALL | the files are linked; each value must be a local file with a token (`DLPREVIOUSCOPY()` assigns them) |
+| INTEGRITY NONE to SELECTIVE | each file or web resource must exist |
+
+Relinking is for changes which concern the files themselves: their owner and mode (READ ACCESS),
+the immutable flag (WRITE ACCESS FS or not), a recovery copy (RECOVERY YES), or whether they are
+deleted on unlink (recorded when a file is linked). Each file is unlinked and linked again with the
+new options, with all the checks of linking a file (e.g. DELETE privilege for ON UNLINK DELETE),
+so an error rolls back the whole change. After the commit, the datalinker first restores each file
+as it was before it was linked (owner, mode, not immutable), and then links it with the new
+options. The file itself, its version and its token stay the same: its recovery copy is kept, and
+not archived again. Until the datalinker has done it, the files keep the old options; use
+`datalink.commit()` to wait for it (see [Transactions](transactions.md#what-waits-for-the-datalinker)).
+
+The same happens when a file is moved to a column with other options, e.g.
+`update t set link2 = link, link = null`, or unlinked and linked again before the datalinker
+got to it.
+
+Changes which relink or link files need the datalinker (a warning is shown if it is not running),
+and the table owner's privileges on the directories, as for linking a file.
 
 Option description and use cases
 --------------------------------
