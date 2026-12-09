@@ -110,6 +110,7 @@ Use WRITE ACCESS ADMIN or TOKEN to replace files.
 ### HW007 DATALINK EXCEPTION - referenced file not valid
 
 - the file is in a directory of postgres itself (the data directory or a tablespace).
+- there is a symbolic link in the path below the prefix (they are not followed there).
 - the file is not below a prefix (`dlfs add`, see [Configuration](configuration.md)).
 - the file cannot be examined (stat failed).
 - the file is not a regular file. Directories cannot be linked; they can be referenced with

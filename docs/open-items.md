@@ -123,7 +123,18 @@ Bugs:
   triggers exist, so those values are not linked. Forbid for link control > 0?
 - **DLPREVIOUSCOPY** with respect to the old token, `has_token` and read
   access; possibly broken for `has_token = 0`. Not checked.
-- **Link states.** What should UNLINK → LINK, and ERROR → ? do.
+- **Link states.** What should UNLINK → LINK, and ERROR → ? do. Found by the
+  `linker` test: a file unlinked and committed, then linked into a column
+  with other link control options before the datalinker has unlinked it,
+  fails with "external file already linked" (detail "Cannot change link
+  control options in update"). It could become a relink with the new
+  options instead (the datalinker restores from `info`, then links), or at
+  least a clearer error with the hint `call datalink.commit()`.
+- **`revisions()` lists the current version too** (its recovery copy) as
+  rev -1, and `DLPREVIOUSCOPY(link)` of the current value returns the
+  current version, though the docs say "previous version".
+- **`write()` and `write_text()` create files with names like write paths**
+  (`<token>~name`): refuse such names?
 - **Not checked:** "/ is incorrectly escaped in subdirectories", "apache
   handler vs unicode urls", "critical states in whole setup (sometimes
   permissions don't get restored ok?)" (see Reconcile above).

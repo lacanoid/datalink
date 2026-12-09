@@ -83,6 +83,9 @@ To build and install this module:
     make install installcheck
 
 The test `network` needs network access (DNS and the web); without it, it fails.
+The test `linker` starts a datalinker of its own for the test database (`test/linker.sh`), which
+needs root: run as another user, it is skipped. Errors the datalinker logs show up in its output,
+and its log is `results/pg_datalinker.log`.
 
 Or selecting a specific PostgreSQL installation:
 

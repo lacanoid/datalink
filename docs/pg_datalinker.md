@@ -145,6 +145,8 @@ Options:
   A symbolic link, or a file with other hard links, is refused.
 - `-v` - verbose: also log each step (see Logging)
 - `-t` - trace: debugging output. Tokens are not masked in it!
+- `-d <dbname>`, `-h <host>`, `-p <port>`, `-U <user>` - connect to this database, instead of the
+  service `pg_datalink`. One datalinker runs per database.
 
 These settings are on, and are set at the top of the program:
 

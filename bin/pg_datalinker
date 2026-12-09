@@ -82,6 +82,18 @@ our $stop;        # the signal which asked us to stop, see main()
 
 $|=1;
 
+# -d, -h, -p, -U: connect to this database instead of the service
+if(defined($opt_d) || defined($opt_h) || defined($opt_p) || defined($opt_U)) {
+    my @c;
+    for([dbname=>$opt_d],[host=>$opt_h],[port=>$opt_p],[user=>$opt_U]) {
+        my ($k,$v)=@$_;
+        next unless defined($v) && $v ne '';
+        if($v =~ /[;=\s'\\]/) { die "$0: bad $k '$v'\n"; }
+        push @c,"$k=$v";
+    }
+    $config{dsn} = 'dbi:Pg:'.join(';',@c);
+}
+
 my ($operation)=@ARGV;
 if($operation eq 'init') { config_init(); exit; }
 config_load();
@@ -156,7 +168,8 @@ sub main() {
                 (select extversion from pg_extension where extname='datalink') as extversion,
                 current_timestamp as start,
                 (select count(*) from pg_stat_activity
-                 where application_name='$config{appname}') as nl,
+                 where application_name='$config{appname}'
+                   and datname = current_database()) as nl,
                 version()
         });
         if($dbmeta->{extversion}) { $ready=1; } 
