@@ -18,6 +18,10 @@ The datalinker then replaces old files with new ones, which on unix is a fast at
 This is somewhat analogous to the way MVCC rows are created in postgres itself. This applies to functions
 `datalink.write()`, `datalink.write_text()`, `dlreplacecontent()` and `dlurlpathwrite()`.
 
+This is how an update of a file goes through:
+
+![How an update of a file goes through](update_flow.svg)
+
 The datalinker does not take part in the transaction itself (as in a two-phase commit):
 it applies the changes *after* the transaction has committed. So:
 
@@ -28,10 +32,6 @@ it applies the changes *after* the transaction has committed. So:
 - for a short time after the commit the files are not changed yet. Use `datalink.commit()`
   (see below) to wait for the datalinker.
 - if the datalinker is not running, the changes are applied when it runs again.
-
-This is how an update of a file goes through:
-
-![How an update of a file goes through](update_flow.svg)
 
 Concurrency
 -----------

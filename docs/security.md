@@ -11,6 +11,8 @@ several programs with different privileges, which all have to be set up with car
 - the [Datalink File Filter](dlff.md) programs `pg_dlfuse`, `dlcat` and the Apache module,
   which give access to files with tokens.
 
+![Who runs as whom: privileges and what limits them](privileges.svg)
+
 Database roles
 --------------
 

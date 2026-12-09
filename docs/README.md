@@ -95,7 +95,7 @@ The datalink system is made of these three main components:
 The extension can be used without a daemon, but this disables some of the functionality.
 - [Datalink File Filter](dlff.md) (DLFF), which applies READ ACCESS DB policy to file accesses. 
 
-![Datalink diagram](diagram.webp)
+![Datalink architecture](architecture.svg)
 
 Reference
 ---------

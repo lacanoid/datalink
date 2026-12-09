@@ -1,0 +1,38 @@
+digraph architecture {
+  // overview of the parts, for primer.md (dot -Tsvg architecture.gv -o architecture_overview.svg)
+  graph [rankdir=LR fontname="DejaVu Sans" bgcolor=white pad=0.3 nodesep=0.45 ranksep=0.9 compound=true]
+  node  [fontname="DejaVu Sans" fontsize=12 shape=box style="rounded,filled" fillcolor="#ffffff" penwidth=1.2]
+  edge  [fontname="DejaVu Sans" fontsize=11 color="#555555" fontcolor="#333333"]
+
+  subgraph cluster_clients {
+    label="clients" fontsize=13 style="rounded,dashed" color="#888888" fontcolor="#555555"
+    app  [label="application\n(SQL)" fillcolor="#f4f4f4"]
+    prog [label="programs, users\n(files)" fillcolor="#f4f4f4"]
+    web  [label="web browser\n(URLs)" fillcolor="#f4f4f4"]
+  }
+  subgraph cluster_db {
+    label="PostgreSQL + datalink" fontsize=13 style="rounded,filled" fillcolor="#dce8f5" color="#3b6ea8" fontcolor="#1d3f66"
+    tables [label="tables with\nDATALINK columns"]
+    lf     [label="dl_linked_files\n(jobs)"]
+    auth   [label="dl_authorize()\n(tokens)"]
+  }
+  subgraph cluster_dlff {
+    label="Datalink File Filter" fontsize=13 style="rounded,filled" fillcolor="#fff3c4" color="#b8894a" fontcolor="#7a5520"
+    fuse   [label="pg_dlfuse\n/dlfs"]
+    apache [label="Apache module"]
+  }
+  dlfm [label="pg_datalinker\n(DLFM, root)" fillcolor="#dff0e2" color="#3f8a4f" penwidth=1.6]
+  fs   [label="file system\ndirectories" shape=folder fillcolor="#f6ead6" color="#b8894a" penwidth=1.6]
+
+  app -> tables   [label="SQL"]
+  tables -> lf    [label="triggers"]
+  lf -> dlfm      [label="NOTIFY,\nafter commit" color="#3f8a4f" fontcolor="#245a30"]
+  dlfm -> fs      [label="owner, mode,\nimmutable,\nversions" color="#3f8a4f" fontcolor="#245a30" penwidth=1.6]
+  prog -> fuse    [label="path\nwith token"]
+  web -> apache   [label="URL\nwith token"]
+  fuse -> auth    [style=dashed label="may I?"]
+  apache -> auth  [style=dashed]
+  fuse -> fs
+  apache -> fs
+  { rank=same; dlfm; fuse; apache }
+}
