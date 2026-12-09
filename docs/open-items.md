@@ -130,9 +130,9 @@ Bugs:
   control options in update"). It could become a relink with the new
   options instead (the datalinker restores from `info`, then links), or at
   least a clearer error with the hint `call datalink.commit()`.
-- **`revisions()` lists the current version too** (its recovery copy) as
-  rev -1, and `DLPREVIOUSCOPY(link)` of the current value returns the
-  current version, though the docs say "previous version".
+- **`DLPREVIOUSCOPY(link)` of the current value** returns the current
+  version, though the docs say "previous version" (`datalink.revision(link,-1)`
+  gives the previous one).
 - **`write()` and `write_text()` create files with names like write paths**
   (`<token>~name`): refuse such names?
 - **Not checked:** "/ is incorrectly escaped in subdirectories", "apache

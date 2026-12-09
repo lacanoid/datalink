@@ -18,6 +18,8 @@ select count(*) = 1 as linker from datalink.status \gset
 \endif
 
 create extension if not exists dblink;
+-- for other sessions: this database, on this server (not the default port)
+select format('dbname=%s host=%s port=%s', current_database(), :'HOST', :'PORT') as conn \gset
 
 -- a file as seen from SQL: kind, mode, owner, size
 create function f(p text) returns text language sql as $$
@@ -160,10 +162,11 @@ select count(*) from datalink.updates_in_progress where state not in ('ENDED','A
 update t5 set link = datalink.write_text(link,'version 4');
 call datalink.commit();
 select read_text(link) from t5;
--- versions kept, the newest first
-select rev, read_text(link) from datalink.revisions(:'d'||'lk-5.txt') order by rev desc;
+-- versions kept: 0 the current one, -1 the previous one...
+select rev, read_text(link) from datalink.revisions(:'d'||'lk-5.txt');
 delete from t5;
 call datalink.commit();
+select rev, read_text(link) from datalink.revisions(:'d'||'lk-5.txt');  -- not linked
 select f(:'d'||'lk-5.txt');      -- the original owner
 select read_text(:'d'||'lk-5.txt');
 
@@ -174,11 +177,12 @@ insert into t5b values (1, dlvalue(:'d'||'lk-5b.txt'));
 call datalink.commit();
 update t5b set link = datalink.write_text(link,'version 2');
 call datalink.commit();
-update t5b set link = dlpreviouscopy(r.link)
-  from datalink.revisions(:'d'||'lk-5b.txt') r where r.rev = -2;
+update t5b set link = datalink.revision(link,-1);
 call datalink.commit();
 select read_text(link) from t5b;
 select read_text(:'d'||'lk-5b.txt');
+select rev, read_text(link) from datalink.revisions(:'d'||'lk-5b.txt');
+update t5b set link = datalink.revision(link,-3);  -- err, no such revision
 select * from lf;
 drop table t5b;
 call datalink.commit();
@@ -190,7 +194,7 @@ create table t6 (id int, link datalink(162));
 \! echo version 1 > /var/www/datalink/installcheck/lk-6.txt
 insert into t6 values (1, dlvalue(:'d'||'lk-6.txt'));
 call datalink.commit();
-select dblink_connect('other','dbname='||current_database());
+select dblink_connect('other',:'conn');
 select dblink_exec('other','begin');
 select x as other from dblink('other',
   'select datalink.write_text(link,''other'')::text from public.t6') as (x text) \gset
@@ -209,8 +213,8 @@ call datalink.commit();
 -- 7. one file linked from two transactions at the same time
 create table t7 (id int, link datalink(52));
 \! echo seven > /var/www/datalink/installcheck/lk-7.txt
-select dblink_connect('a','dbname='||current_database());
-select dblink_connect('b','dbname='||current_database());
+select dblink_connect('a',:'conn');
+select dblink_connect('b',:'conn');
 select dblink_exec('a','begin');
 select dblink_exec('a','insert into public.t7 values (1, dlvalue(''/var/www/datalink/installcheck/lk-7.txt''))');
 -- waits for a
