@@ -59,7 +59,6 @@ removing it, as the datalinker will no longer handle those files; `-f` removes i
 `add` refuses a directory of postgres itself (the data directory, a tablespace, or the home of
 `postgres`, e.g. `/var/lib/postgresql`).
 
-![Setting up with dlfs](dlfs_setup.svg)
 A typical setup:
 
     # dlfs bind mydb 5432
@@ -67,6 +66,8 @@ A typical setup:
     # dlfs start
     # dlfs enable
     # dlfs status
+
+![Setting up with dlfs](dlfs_setup.svg)
 
 `start`, `stop`, `enable` and `disable` act on both services, `pg_datalinker` and `pg_dlfuse`
 (with `systemctl` where there is systemd). `check` runs `pg_dlreconcile`, see [Recovery](recovery.md).
