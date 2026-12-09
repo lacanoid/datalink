@@ -1,5 +1,6 @@
 Version 0.26
 ------------
+- putting an earlier version back in place (`datalink.revision(link,-1)`) needs RECOVERY YES, and works with WRITE ACCESS TOKEN (without a write token) as well as ADMIN; replacing a file does not need RECOVERY YES
 - `datalink.revisions()`: rev 0 is the current version (while linked), -1 the previous one...; new copies being written and other files are not listed. `datalink.revision()` raises an error for a revision which does not exist
 - test `linker` runs with a datalinker of its own (as root), and tests linking, unlinking, purging, versions and races
 - datalinker options `-d`, `-h`, `-p`, `-U` work, and one datalinker per database can run

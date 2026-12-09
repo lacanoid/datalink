@@ -1663,8 +1663,27 @@ begin
                                        tg_relid::regclass::text,r.column_name),
                          hint = 'set write_access to ADMIN or TOKEN';
             end if; -- blocked
+            -- an earlier version put back in place (DLPREVIOUSCOPY() of a version
+            -- from revisions(), without a write token): needs RECOVERY YES, as
+            -- only then are versions kept, and it must exist
+            if link2::jsonb->>'k' = 'p' and link2::jsonb->>'o' is null
+               and opt.integrity = 'ALL' and link1::jsonb->>'b' is not null then
+              if opt.recovery is distinct from 'YES' then
+                raise exception 'DATALINK EXCEPTION - invalid write permission for update' using
+                        errcode = 'HW006',
+                         detail = format('restoring an earlier version needs RECOVERY YES for column %s.%I',
+                                         tg_relid::regclass::text,r.column_name),
+                           hint = 'set recovery to YES';
+              end if;
+              if (datalink.stat(pg_catalog.dlurlpathonly(link2)||'#'||(link2::jsonb->>'b'))).size is null then
+                raise exception 'DATALINK EXCEPTION - referenced file does not exist' using
+                        errcode = 'HW003',
+                         detail = format('version %s of "%s" does not exist',
+                                         link2::jsonb->>'b',pg_catalog.dlurlpathonly(link2)),
+                           hint = 'see datalink.revisions() for the versions available';
+              end if;
             -- check for write_access = TOKEN and prevent updates if needed
-            if opt.write_access = 'TOKEN' and link1 is not null then
+            elsif opt.write_access = 'TOKEN' and link1 is not null then
              if link2::jsonb->>'o' is null or link2::jsonb->>'o' is distinct from link1::jsonb->>'b' then
                 raise exception 'DATALINK EXCEPTION - invalid write token' using 
                         errcode = 'HW004',

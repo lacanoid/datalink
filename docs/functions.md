@@ -123,7 +123,9 @@ If `has_token` > 0 then the function will try to establish token value for a dat
 
 Restoring an earlier version of a file, kept with `RECOVERY YES` as `file#token`
 (see [`datalink.revisions()`](#user-content-datalinkrevisions-file_path---table-rev-ctime-link) and
-[Recovery](recovery.md)). This needs a column with `WRITE ACCESS ADMIN`:
+[Recovery](recovery.md)). This needs a column with `RECOVERY YES` (without it, no versions are kept)
+and `WRITE ACCESS TOKEN` or `ADMIN`. No write token is needed: the version is named by its own token.
+Replacing a file with a new version (`DLNEWCOPY()`, `write_text()`) works without `RECOVERY YES`:
 
     mydb=> select datalink.read_text(link) from my_table;
      read_text
@@ -876,7 +878,8 @@ the one which was current until then is the newest other one, and becomes -1.
 Returns the datalink of one revision from `datalink.revisions()`, by default the previous one (-1).
 If there is no such revision, this is an error (HW003).
 
-Put the previous version back in place (this needs WRITE ACCESS ADMIN, see `DLPREVIOUSCOPY()`):
+Put the previous version back in place (this needs RECOVERY YES and WRITE ACCESS TOKEN or ADMIN,
+see `DLPREVIOUSCOPY()`):
 
     mydb=> update my_table set link = datalink.revision(link,-1);
 

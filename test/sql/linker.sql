@@ -164,6 +164,11 @@ call datalink.commit();
 select read_text(link) from t5;
 -- versions kept: 0 the current one, -1 the previous one...
 select rev, read_text(link) from datalink.revisions(:'d'||'lk-5.txt');
+-- the previous one back in place: RECOVERY YES, no write token needed
+update t5 set link = datalink.revision(link,-1);
+call datalink.commit();
+select read_text(link) from t5;
+update t5 set link = dlpreviouscopy(:'d'||'lk-5.txt#11111111-2222-3333-4444-555555555555');  -- err, no such version
 delete from t5;
 call datalink.commit();
 select rev, read_text(link) from datalink.revisions(:'d'||'lk-5.txt');  -- not linked
@@ -183,10 +188,25 @@ select read_text(link) from t5b;
 select read_text(:'d'||'lk-5b.txt');
 select rev, read_text(link) from datalink.revisions(:'d'||'lk-5b.txt');
 update t5b set link = datalink.revision(link,-3);  -- err, no such revision
-select * from lf;
 drop table t5b;
 call datalink.commit();
-select read_text(:'d'||'lk-5b.txt');
+
+-- without RECOVERY YES there are no versions to go back to, but a file
+-- can be replaced (WRITE ACCESS TOKEN or ADMIN)
+\! echo version 1 > /var/www/datalink/installcheck/lk-5c.txt
+create table t5c (id int, link datalink(72));  -- DB, ADMIN, NO, RESTORE
+insert into t5c values (1, dlvalue(:'d'||'lk-5c.txt'));
+call datalink.commit();
+select link as v1 from t5c \gset
+update t5c set link = datalink.write_text(link,'version 2');
+call datalink.commit();
+select read_text(link) from t5c;
+update t5c set link = dlpreviouscopy(:'v1'::datalink);  -- err, RECOVERY NO
+select rev, read_text(link) from datalink.revisions(:'d'||'lk-5c.txt');
+drop table t5c;
+call datalink.commit();
+select read_text(:'d'||'lk-5c.txt');
+select * from lf;
 
 ----------------------------------------------------------------------
 -- 6. two writers of one file: the first to update the datalink wins
