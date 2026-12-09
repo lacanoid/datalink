@@ -320,19 +320,49 @@ commit;
 call datalink.commit();
 select id from t10;
 select * from lf;
--- moved to a column with other link control options
-begin;
-update t10 set link2 = link, link = null;  -- err, other options
-rollback;
-update t10 set link = null;
-call datalink.commit();          -- (else: already linked, until the datalinker has unlinked it)
-update t10 set link2 = dlvalue(:'d'||'lk-10.txt');
+-- moved to a column with other link control options in one update: relinked
+update t10 set link2 = link, link = null;
 call datalink.commit();
 select * from lf;
+\! sh test/linker.sh imm lk-10.txt
 update t10 set link2 = null;     -- ON UNLINK DELETE
 call datalink.commit();
 select f(:'d'||'lk-10.txt');
 drop table t10;
+
+----------------------------------------------------------------------
+-- 11. link control options changed with files linked: they are relinked
+create table t11 (id int, link datalink(2));
+\! echo eleven > /var/www/datalink/installcheck/lk-11.txt; chmod 644 /var/www/datalink/installcheck/lk-11.txt
+insert into t11 values (1, dlvalue(:'d'||'lk-11.txt'));
+call datalink.commit();
+-- blocked
+update datalink.columns set write_access='BLOCKED' where table_name='t11';
+call datalink.commit();
+select * from lf where file = 'lk-11.txt';
+select f(:'d'||'lk-11.txt');
+\! sh test/linker.sh imm lk-11.txt
+-- READ ACCESS DB, RECOVERY YES: a recovery copy is made, and archived
+update datalink.columns set read_access='DB', recovery='YES' where table_name='t11';
+call datalink.commit();
+select * from lf where file = 'lk-11.txt';
+select f(:'d'||'lk-11.txt');
+\! sh test/linker.sh imm lk-11.txt
+select rev, read_text(link) from datalink.revisions(:'d'||'lk-11.txt');
+-- the same version with WRITE ACCESS ADMIN: not put in place nor archived again
+update datalink.columns set write_access='ADMIN' where table_name='t11';
+call datalink.commit();
+select * from lf where file = 'lk-11.txt';
+select f(:'d'||'lk-11.txt');
+-- back to FS: owner and mode restored, not blocked
+update datalink.columns set read_access='FS', write_access='FS', recovery='NO' where table_name='t11';
+call datalink.commit();
+select * from lf where file = 'lk-11.txt';
+select f(:'d'||'lk-11.txt');
+\! sh test/linker.sh imm lk-11.txt
+drop table t11;
+call datalink.commit();
+select f(:'d'||'lk-11.txt');
 
 ----------------------------------------------------------------------
 -- the end

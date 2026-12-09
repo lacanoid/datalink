@@ -55,7 +55,7 @@ General errors:
 - `Invalid link control options` - a combination of options which is not in
   `datalink.link_control_options`.
 - `Cannot change link control options; N non-null values present` - this change of link control
-  options needs an empty column. Set the options before storing data, or empty the column first.
+  options needs an empty column. Should not happen any more: all changes are now made with values.
 - `Temporary table ... cannot have a datalink column with INTEGRITY ALL` - files linked from a
   temporary table would stay linked when it is gone. Use a regular table.
 - `unknown link state` - an internal error.
@@ -72,8 +72,8 @@ You are using `dlurlpathwrite()` with a datalink of a file which is not linked.
 ### HW002 DATALINK EXCEPTION - external file already linked
 
 The file is already linked, from another row, table or column (DETAIL says which), or under another
-name (a hard link). A file can be linked only once. Also: a file which is waiting to be unlinked
-cannot be linked again with other link control options.
+name (a hard link). A file can be linked only once. A file which is waiting to be unlinked
+can be linked again, also with other link control options: it is then relinked.
 
 ### HW003 DATALINK EXCEPTION - referenced file does not exist
 

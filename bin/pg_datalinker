@@ -332,6 +332,8 @@ sub main() {
                     my $ts=iso_timestamp();
                     my $u=$data->{relowner};
 		    my $ll = "$ts:$u:".$data->{lco}.":".$data->{cons};
+                    # the version is archived once, when its recovery copy is made
+                    my $archived = file_link_is_same_version($data) && file_has_backup($path,$data);
                     if($data->{state} eq 'LINK') {
                         if($info && file_link_is_retry($data)) {
                             # an earlier attempt was interrupted (see below):
@@ -369,7 +371,7 @@ sub main() {
                         unless($err) { queryOrDie('job_new_done',$path); }
 			$dbh->commit();
                         if($err) { queryOrDie('err++'); }
-                        elsif($data->{recovery} eq 'YES') {
+                        elsif($data->{recovery} eq 'YES' && !$archived) {
                             unless(archive_file($data)) { queryOrDie('err++'); }
                         }
 			$dbh->commit();
@@ -866,6 +868,15 @@ sub file_link_is_retry {
         && $info->{try} eq $opt->{token};
 }
 
+# is a RELINK job for the version which is linked now, with other link
+# control options (modlco(), or unlinked and linked into another column)?
+sub file_link_is_same_version {
+    my ($opt)=@_;
+    my $info = $opt->{info};
+    return ref($info) eq 'HASH' && !defined($info->{try}) && defined($info->{token})
+        && $opt->{token} && $info->{token} eq $opt->{token};
+}
+
 sub file_link {
     my ($path,$opt)=@_;
     $path =~ s|/+$||;
@@ -886,6 +897,9 @@ sub file_link {
     # a backup which did not exist before the first attempt was made by
     # us (RECOVERY YES), as a copy of the file: it is not a version to recover
     my $own_backup = file_link_is_retry($opt) && !$opt->{info}{bak};
+    # the same version linked with other options: a copy file#token is the
+    # recovery copy of the file as it is, made when it was linked before
+    $own_backup ||= file_link_is_same_version($opt);
 
     if(file_has_backup($path,$opt) && !$own_backup) { # has backup
         if(!$have || $opt->{recovery} eq 'YES' || 

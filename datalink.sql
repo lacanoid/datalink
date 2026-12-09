@@ -784,15 +784,12 @@ begin
     return false;
   -- scheduled for unlinking by datalinker but not processed yet
   elsif r.state in ('UNLINK') then
-     if r.lco is distinct from my_lco
-     then
-        raise exception 'DATALINK EXCEPTION - external file already linked' 
-          using errcode = 'HW002', 
-          detail = format('Cannot change link control options in update');
-        return false;
-     end if;
-     
-     if r.token is not distinct from my_token
+     -- unlinked, but the datalinker has not got to it yet: link it again.
+     -- The same version with the same options is simply linked again.
+     -- A new version or other link control options (another column, or
+     -- modlco()) make it a relink: the datalinker restores the file as
+     -- it was before it was linked, and links it as asked now.
+     if r.token is not distinct from my_token and r.lco is not distinct from my_lco
      then -- same file and protection
         update datalink.dl_linked_files
            set state='LINKED',
@@ -809,6 +806,7 @@ begin
         update datalink.dl_linked_files
            set state='LINK',
                token=my_token,
+               lco=my_lco,
                attrelid=my_regclass,
                attnum=my_attnum,
                address=my_address,
@@ -818,11 +816,6 @@ begin
                txid=default
          where path = file_path and state='UNLINK';
         notify "datalink.linker_jobs";
-
-      --  raise exception 'DATALINK EXCEPTION - external file already linked' 
-      --  using errcode = 'HW002', 
-      --  detail = format('file is waiting for unlink ''%s'' by datalinker process',r.path);
-
      end if; -- token changed
 
   else -- other link state
@@ -2243,7 +2236,9 @@ begin
                or (old_options.read_access>'FS' and new_options.read_access='FS')
                or (old_options.write_access='FS' and new_options.write_access>'FS')
                or (old_options.write_access>'FS' and new_options.write_access='FS')
-               or (old_options.recovery='NO' and new_options.recovery='YES');
+               or (old_options.recovery='NO' and new_options.recovery='YES')
+               -- linked files are linked again with the new options
+               or (old_options.integrity='ALL' and new_options.integrity='ALL');
    if complicated then
     e := format('select count(%I) from %s where %I is not null limit 1',
       my_column_name,cast(my_regclass as text),my_column_name);
@@ -2261,9 +2256,19 @@ begin
              from datalink.dl_linked_files
             where attrelid = my_regclass and attnum = co.attnum
             order by path;
-        elsif old_options.integrity < 'ALL' and new_options.integrity = 'ALL' then
+        elsif new_options.integrity = 'ALL' then
+          if old_options.integrity = 'ALL' then
+            -- relink files: unlink them here, so that linking them again
+            -- below with the new options (and all its checks) makes it a
+            -- relink, which the datalinker does in one step
+            perform datalink.dl_file_unlink(path)
+               from datalink.dl_linked_files
+              where attrelid = my_regclass and attnum = co.attnum
+                and state <> 'UNLINK'
+              order by path;
+          end if;
           -- link files
-          e := format('select %I as link from %s where %I is not null',
+          e := format('select %I::datalink as link from %s where %I is not null',
                       my_column_name,cast(my_regclass as text),my_column_name);
           for obj in execute e
           loop
@@ -2292,7 +2297,7 @@ begin
           end loop;
         elsif old_options.integrity = 'NONE' and new_options.integrity = 'SELECTIVE' then
           -- check that referenced files and web resources exist
-          e := format('select %I as link from %s where %I is not null',
+          e := format('select %I::datalink as link from %s where %I is not null',
                       my_column_name,cast(my_regclass as text),my_column_name);
           for obj in execute e
           loop

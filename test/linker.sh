@@ -48,6 +48,11 @@ archive)
     [ -f $arc ] && sed -e 's/[0-9a-f]\{8\}-[0-9a-f]\{4\}-[0-9a-f]\{4\}-[0-9a-f]\{4\}-[0-9a-f]\{12\}/xxxx/g' \
                        -e 's/^\(\([^|]*|\)\{7\}\)[0-9]*|/\1txid|/' $arc
     ;;
+imm)
+    # is a test file immutable (blocked)?
+    a=$(lsattr -d "/var/www/datalink/installcheck/$2" 2>/dev/null | cut -d' ' -f1)
+    case "$a" in '') echo "$2 missing";; *i*) echo "$2 immutable";; *) echo "$2 mutable";; esac
+    ;;
 errors)
     # errors the datalinker logged, without the varying parts
     [ -f $log ] && grep '^ERROR:' $log | sed -e 's/#[0-9a-f-]\{36\}/#xxxx/g' | sort | uniq -c
