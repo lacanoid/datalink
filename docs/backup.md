@@ -7,8 +7,6 @@ A datalink database refers to files outside of it, so a backup of the database a
 enough: the linked files have to be backed up with it, and restored with it.
 `pg_dlbackup` does both.
 
-![pg_dlbackup: the database and its files together](backup_restore.svg)
-
 Backing up
 ----------
 

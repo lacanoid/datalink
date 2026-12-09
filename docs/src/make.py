@@ -70,35 +70,3 @@ seq('recovery_versions.svg', 'RECOVERY YES: every linked version has a copy',
    ('note','fs','version T1 is back in place'),
   ], gap=245)
 
-# dlfs.md: setting up with dlfs
-seq('dlfs_setup.svg', 'Setting up with dlfs (as root)',
-  [('root','root','app'),('etc','/etc/postgresql-\ncommon','fs'),('sys','systemd','app'),('dl','pg_datalinker','dl'),('ff','pg_dlfuse','ff'),('db','PostgreSQL\nmydb','db')],
-  [('m','root','etc','`dlfs bind mydb 5432\nservice pg_datalink in pg_service.conf'),
-   ('m','root','etc','`dlfs add /var/www/datalink/\na prefix in pg_datalinker.prefix'),
-   ('m','root','sys','`dlfs start'),
-   ('m','sys','dl','start (as root)'),
-   ('m','sys','ff','start, runs as postgres, on /dlfs'),
-   ('m','dl','etc','reads the service and the prefixes','dash'),
-   ('m','dl','db','connects, waits for jobs (LISTEN)','dl'),
-   ('m','ff','db','connects, asks about tokens'),
-   ('sep','running','dl'),
-   ('m','root','db','`dlfs check\npg_dlreconcile: files and database in step?'),
-  ], gap=185)
-
-# backup.md: pg_dlbackup
-seq('backup_restore.svg', 'pg_dlbackup: the database and its files together',
-  [('root','root','app'),('bk','pg_dlbackup','dl'),('db','PostgreSQL\nmydb','db'),('fs','linked files','fs'),('dir','/backup/mydb-…','fs')],
-  [('sep','backup','dl'),
-   ('m','root','bk','`pg_dlbackup backup /backup/mydb-2026-12-08'),
-   ('m','bk','db','wait for the datalinker to finish\nwhat has been committed'),
-   ('m','bk','db','one snapshot: the dump and the\nlist of linked files'),
-   ('m','bk','dir','database.dump, files.list,\nmanifest.json, dl_directory'),
-   ('m','fs','dir','rsync: linked files and their versions\n(with -l: unchanged files hard linked)','dash'),
-   ('sep','restore','dl'),
-   ('m','root','bk','`pg_dlbackup restore /backup/mydb-2026-12-08'),
-   ('note','bk','directories here, below a prefix,\nno symbolic links?'),
-   ('m','dir','fs','copy the files back (not over existing ones)','dash'),
-   ('m','dir','db','create the database, restore the dump\nin restore mode','dash'),
-   ('m','bk','fs','protect the files again'),
-   ('m','bk','db','pg_dlreconcile: all linked files in order?'),
-  ], gap=200)

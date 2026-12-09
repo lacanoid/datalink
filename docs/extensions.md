@@ -30,8 +30,6 @@ and are kept:
     -------
      3
 
-![A datalink is a jsonb value](datalink_value.svg)
-
 ### URLs
 
 Datalink uses full URLs for file addresses, so `datalink.uri_get()` and `datalink.uri_set()`

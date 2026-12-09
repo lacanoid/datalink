@@ -67,8 +67,6 @@ A typical setup:
     # dlfs enable
     # dlfs status
 
-![Setting up with dlfs](dlfs_setup.svg)
-
 `start`, `stop`, `enable` and `disable` act on both services, `pg_datalinker` and `pg_dlfuse`
 (with `systemctl` where there is systemd). `check` runs `pg_dlreconcile`, see [Recovery](recovery.md).
 `dirs`, `files` and `usage` show the views `datalink.directory`, `datalink.linked_files`
