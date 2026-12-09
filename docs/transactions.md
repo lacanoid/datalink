@@ -10,7 +10,7 @@ within the transactional environment of SQL, as such resources normally do not
 behave transactionaly and do not provide rollback capabilities.
 
 The datalink system itself is essentially a two stage commit process, where changes 
-are first recorded in the database and then applied by the [datalinker](dlfs.md) process.
+are first recorded in the database and then applied by the [datalinker](pg_datalinker.md) process.
 
 When files are being written transactionally, a new copy of the file is first written
 by postgres (or, with `dlurlpathwrite()`, by an external application).
@@ -18,9 +18,7 @@ The datalinker then replaces old files with new ones, which on unix is a fast at
 This is somewhat analogous to the way MVCC rows are created in postgres itself. This applies to functions
 `datalink.write()`, `datalink.write_text()`, `dlreplacecontent()` and `dlurlpathwrite()`.
 
-This is how an update of a file goes through:
-
-![How an update of a file goes through](update_flow.svg)
+Examples are below, in [Transactions and files](#transactions-and-files).
 
 The datalinker does not take part in the transaction itself (as in a two-phase commit):
 it applies the changes *after* the transaction has committed. So:
@@ -109,10 +107,10 @@ Errors the datalinker finds afterwards are shown in the `err` column of `datalin
 Transactions and files
 ----------------------
 
-Writing files with `write_text(file_path, persistent integer)` function allows for writing
-new files. For this, the user must have CREATE privilege on appropriate directory.
+Function `write_text(file_path, content, persistent integer)` writes new files.
+For this, the user must have CREATE privilege on the directory.
 
-If parameter `persistent` > 1 this is a persistent file, otherwise it is a temporary file.
+If parameter `persistent` > 0 this is a persistent file, otherwise it is a temporary file.
 Temporary files are deleted when the transaction commits, unless the transaction
 stores them in a datalink column with FILE LINK CONTROL: then they become permanent,
 and stay even if they are unlinked again later, in the same transaction or another.
@@ -134,8 +132,8 @@ Unfinished write tokens are listed in the view `datalink.updates_in_progress`, a
 cancelled with `datalink.cancel_update()`.
 See [`dlurlpathwrite()`](functions.md#user-content-dlurlpathwrite-datalink---time_to_live-interval----text).
 
-Writing files with `write_text(datalink, persistent integer)` function also supports transactional 
-updates of file contents.
+Function `write_text(datalink, content, persistent integer)` also updates the content of
+linked files transactionally.
 
 To transactionally update the file content, one must first store a corresponding
 datalink in a column with `WRITE ACCESS ADMIN` or `WRITE ACCESS TOKEN`:
@@ -157,20 +155,23 @@ Alternatively, one can use `dlreplacecontent()` function to copy content from th
 
 Updating works by writing content into new file(s) referenced by datalinks:
 
-    mydb=# update l set link = datalink.write_text(link,'New content');
+    mydb=# update l set link = datalink.write_text(link,'Newer content')
+           where dlurlpathonly(link) = '/var/www/datalink/hello.txt';
     NOTICE:  DATALINK UNLINK:/var/www/datalink/hello.txt
     NOTICE:  DATALINK LINK:/var/www/datalink/hello.txt
     UPDATE 1
 
 Again, one can use `dlreplacecontent()` function to fetch new content from the web:
 
-    mydb=# update l set link = dlreplacecontent(link,'http://www.google.com/robots.txt');
-    NOTICE:  DATALINK UNLINK:/var/www/datalink/hello.txt
-    NOTICE:  DATALINK LINK:/var/www/datalink/hello.txt
+    mydb=# update l set link = dlreplacecontent(link,'http://www.google.com/robots.txt')
+           where dlurlpathonly(link) = '/var/www/datalink/robots.txt';
+    NOTICE:  DATALINK UNLINK:/var/www/datalink/robots.txt
+    NOTICE:  DATALINK LINK:/var/www/datalink/robots.txt
     UPDATE 1
 
-When the transaction commits, the datalinker will replace old files with new ones.
+When the transaction commits, the datalinker replaces the old files with the new ones,
+so `hello.txt` now contains 'Newer content'. This is how such an update goes through:
 
-Thus the contents of the file have been updated to the value 'New content'.
+![How an update of a file goes through](update_flow.svg)
 
 [Datalink manual](README.md)

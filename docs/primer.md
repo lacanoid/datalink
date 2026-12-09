@@ -62,7 +62,7 @@ file system `/dlfs` (see [Datalink File Filter](dlff.md)):
 (Where `/dlfs` is not available, `dlcat` can be used instead of `cat`.)
 
 Read and write the file from SQL. A new version replaces the old one when the
-transaction commits; the old one is kept (RECOVERY YES):
+transaction commits; with RECOVERY YES every version is kept next to the file, named with its token:
 
     mydb=# update docs set file = datalink.write_text(file, 'Hello again') where id = 1;
     mydb=# call datalink.commit();
@@ -70,11 +70,10 @@ transaction commits; the old one is kept (RECOVERY YES):
       read_text
     -------------
      Hello again
-    mydb=# select rev, ctime from datalink.revisions('/var/www/datalink/greeting.txt');
-     rev |         ctime
-    -----+------------------------
-       0 | 2026-12-08 00:08:36+00
-      -1 | 2026-12-08 00:08:31+00
+    % ls /var/www/datalink/greeting.txt*
+    /var/www/datalink/greeting.txt
+    /var/www/datalink/greeting.txt#5f1e0c2a-9b7d-4e61-a3c8-2d4b6e8f0a17
+    /var/www/datalink/greeting.txt#8d3ca282-ae0a-4e33-aac1-24f897f5dfe4
 
 Unlink the file by deleting the row. With ON UNLINK RESTORE the file gets its original
 owner and permissions back, with the new contents:

@@ -46,20 +46,49 @@ Robustness
 - **Failed deletes.** The result of `unlink()` is logged, but the job or the
   purge row is removed anyway. Proposal: report the failure, keep the row
   (ERROR for jobs, retry for the purge), without `-D` keep the row as well.
-- **Dropping a role with directory privileges** (`datalink.access`) is not
-  stopped, and leaves a numeric grantee in `dl_directory.diracl`. Later
-  changes to `datalink.access` for that directory then fail with "role does
-  not exist". A `pg_shdepend` entry, or a check in an event trigger, would help.
 
-Function
---------
+Function and bugs
+-----------------
 
 - **RECOVERY YES after unlink.** The base file and the recovery copy of its
   last version are hard links to the same file. Once unlinked (no longer
   immutable), a change to the base file also changes the recovery copy.
   Is this intended? (Now documented in `docs/recovery.md`.)
-- **Numeric uid/gid (`own`) in `info`.** Not used for restoring any more,
-  being considered for removal.
+- **DLPREVIOUSCOPY** with respect to the old token, `has_token` and read
+  access: possibly broken for `has_token = 0`, not checked. Of the current
+  value it returns the current version, though the docs say "previous
+  version" (`datalink.revision(link,-1)` gives the previous one).
+- **Link states.** What should ERROR → ? do. (UNLINK → LINK with other
+  link control options is now a relink.)
+- **History of `datalink.revision(link,-1)`.** Versions are ordered by
+  when they were written, so going back twice swaps between two versions.
+  Stepping back through what was current needs a record of when each
+  version became current: not in `info` (space, many rows), perhaps a
+  separate table. To think about.
+- **`write_text()` is slow** (about 20 ms a file): `dl_file_new()` opens a
+  new dblink connection each time, to register the file in a transaction of
+  its own. A named connection kept for the session would be faster, but it
+  is opened as postgres, and any role in the session could use it by name.
+- **Not checked:** "/ is incorrectly escaped in subdirectories", "apache
+  handler vs unicode urls", "critical states in whole setup (sometimes
+  permissions don't get restored ok?)" (see Reconcile below).
+- `substr()` and other read functions should warn or fail when the file is
+  not found.
+- INTEGRITY SELECTIVE `file:` links should check for a valid file path.
+- **Restore files only with RECOVERY YES** (datalinker).
+
+Privileges
+----------
+
+- `curl_save()`: check that source and destination are not the same file.
+- `write()` and others should consider valid prefixes (now only through
+  directory privileges, which superusers bypass).
+- Consider the roles `pg_read_server_files` and `pg_write_server_files`.
+- The datalinker should not need a database superuser (`root`); use a
+  special role instead.
+- Verify which role is checked against directory privileges where (current
+  role or table owner).
+- Pass the Datalink File Filter's client name to `dl_authorize()`.
 
 Compared with other implementations
 -----------------------------------
@@ -99,54 +128,6 @@ PgConf Asia 2019 talk) and other implementations:
   directory command (`diroptions`), and a matching restore command (for
   `pg_dlbackup` and recovery).
 
-
-
-From ROADMAP.md
----------------
-
-Open bugs and bug-like items moved here from `ROADMAP.md`.
-
-Bugs:
-
-- **DLPREVIOUSCOPY** with respect to the old token, `has_token` and read
-  access; possibly broken for `has_token = 0`. Not checked.
-- **Link states.** What should ERROR → ? do. (UNLINK → LINK with other
-  link control options is now a relink.)
-- **`DLPREVIOUSCOPY(link)` of the current value** returns the current
-  version, though the docs say "previous version" (`datalink.revision(link,-1)`
-  gives the previous one).
-- **History of `datalink.revision(link,-1)`.** Versions are ordered by
-  when they were written, so going back twice swaps between two versions.
-  Stepping back through what was current needs a record of when each
-  version became current: not in `info` (space, many rows), perhaps a
-  separate table. To think about.
-- **`write_text()` is slow** (about 20 ms a file): `dl_file_new()` opens a
-  new dblink connection each time, to register the file in a transaction of
-  its own. A named connection kept for the session would be faster, but it
-  is opened as postgres, and any role in the session could use it by name.
-- **Not checked:** "/ is incorrectly escaped in subdirectories", "apache
-  handler vs unicode urls", "critical states in whole setup (sometimes
-  permissions don't get restored ok?)" (see Reconcile above).
-- `substr()` and other read functions should warn or fail when the file is
-  not found.
-- INTEGRITY SELECTIVE `file:` links should check for a valid file path.
-
-Privileges:
-
-- `curl_save()`: check that source and destination are not the same file.
-- `write()` and others should consider valid prefixes (now only through
-  directory privileges, which superusers bypass).
-- Consider the roles `pg_read_server_files` and `pg_write_server_files`.
-- The datalinker should not need a database superuser (`root`); use a
-  special role instead.
-- Verify which role is checked against directory privileges where (current
-  role or table owner).
-- Pass the Datalink File Filter's client name to `dl_authorize()`.
-
-Datalinker:
-
-- Restore files only with RECOVERY YES.
-
 Backup and restore
 ------------------
 
@@ -175,8 +156,6 @@ restore mode (`datalink.restore = on`, superusers only, for `pg_restore`),
   there; `pg_dlreconcile` reports the differences. A fix mode for it, or a
   `pg_dlbackup` mode for files only (incremental, with `-l`), to go with
   `pg_basebackup`.
-- **Retention tied to backups**: delete versions (`path#token`) not linked
-  and older than the oldest backup that may still be restored.
 - **Backups from another machine**: `pg_dlbackup` runs on the database
   server's host now. Backing up over the network (`pg_dump` from afar,
   `rsync` over ssh), and a mode which copies only the files (with `-l`).

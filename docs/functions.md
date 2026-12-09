@@ -115,15 +115,14 @@ Return previous version of the datalink, if available.
 Updating a `RECOVERY YES` datalink column with the previous value of the datalink will cause datalinker to restore
 previous version of file contents.
 
-If `has_token` > 0 then the function will try to establish token value for a datalink in the following order:
+If `has_token` > 0 (the default) then the function will try to establish token value for a datalink in the following order:
 1. previous token value stored in a datalink
-2. token value stored in a datalink
-3. look for token in datalink filename
+2. look for token in datalink filename
+3. token value stored in a datalink
 4. generate a new token
 
 Restoring an earlier version of a file, kept with `RECOVERY YES` as `file#token`
-(see [`datalink.revisions()`](#user-content-datalinkrevisions-file_path---table-rev-ctime-link) and
-[Recovery](recovery.md)). This needs a column with `RECOVERY YES` (without it, no versions are kept)
+(see [Recovery](recovery.md)). This needs a column with `RECOVERY YES` (without it, no versions are kept)
 and `WRITE ACCESS TOKEN` or `ADMIN`. No write token is needed: the version is named by its own token.
 Replacing a file with a new version (`DLNEWCOPY()`, `write_text()`) works without `RECOVERY YES`:
 
@@ -624,14 +623,14 @@ This is used to check for the existence of `INTEGRITY SELECTIVE` datalinks.
 
 When file: URLs refer to files on other servers, [PostgreSQL foreign servers](foreign_server.md) are used.
 
-Only superuser can execute this function, execute permission for other users must be explicitly granted.
+Only superuser and members of role `datalink_web` can execute this function.
 
 
 #### datalink.curl_save( local_file file_path , url text [ , persistent integer ] ) → record
 
 Use CURL to fetch content from the World Wide Web via GET request and save it to a local file.
 
-When parameter `persistent` is nonzero, then created file will be permanent, otherwise it will be temporary and deleted and the end of the transaction.
+When parameter `persistent` is 1 (or 2), then created file will be permanent, otherwise it will be temporary and deleted at the end of the transaction.
 The file must not exist yet, and the user must have CREATE privilege on the directory.
 
     mydb=# select * from datalink.curl_save('/var/www/datalink/copy.txt','file:///var/www/datalink/test1.txt',1);
@@ -748,7 +747,7 @@ Returns given file path. This can be passed as argument to DLVALUE() for use in 
     NOTICE:  DATALINK LINK:/var/www/datalink/hello.txt
     INSERT 0 1
 
-When parameter `persistent` is nonzero, then created file will be permanent, otherwise it will be temporary and deleted and the end of the transaction.
+When parameter `persistent` is greater than 0, then created file will be permanent, otherwise it will be temporary and deleted at the end of the transaction.
 
 User must have CREATE privilege on the directory.
 
@@ -766,7 +765,7 @@ This is typically used in INSERT or UPDATE statements.
     NOTICE:  DATALINK LINK:/var/www/datalink/hello.txt
     UPDATE 1
 
-When parameter `persistent` is nonzero, then created file will be permanent, otherwise it will be temporary and deleted and the end of the transaction.
+When parameter `persistent` is greater than 0, then created file will be permanent, otherwise it will be temporary and deleted at the end of the transaction.
 
 Returns new datalink, which can be used for update of a datalink column.
 
@@ -775,7 +774,7 @@ Write local file contents as binary. File must not exist. This is to prevent ove
 
 Returns given file path. This can be passed as argument to DLVALUE() for use in INSERT statement.
 
-When parameter `persistent` is nonzero, then created file will be permanent, otherwise it will be temporary and deleted and the end of the transaction.
+When parameter `persistent` is greater than 0, then created file will be permanent, otherwise it will be temporary and deleted at the end of the transaction.
 
 User must have CREATE privilege on the directory.
 
@@ -792,7 +791,7 @@ Write datalink contents as binary. New version of file is created and then old f
 
 This is typically used in UPDATE statements.
 
-When parameter `persistent` is nonzero, then created file will be permanent, otherwise it will be temporary and deleted and the end of the transaction.
+When parameter `persistent` is greater than 0, then created file will be permanent, otherwise it will be temporary and deleted at the end of the transaction.
 
 Returns new datalink, which can be used for update of a datalink column.
 
@@ -855,40 +854,6 @@ Symbolic links are not followed.
      typ | size |      to_timestamp
     -----+------+------------------------
      -   |   12 | 2026-12-07 21:50:00+00
-    (1 row)
-
-#### datalink.revisions( file_path ) → table (rev, ctime, link)
-#### datalink.revisions( datalink ) → table (rev, ctime, link)
-Lists the revisions of a file: `rev` 0 is the current one (only while the file is linked),
--1 the previous one, -2 the one before and so on. The older ones are the versions kept as backups,
-recovery copies and new copies (`file#token`, see [Recovery](recovery.md)), newest first.
-`ctime` is the time of the version, and `link` a datalink with its token, which can be linked to put
-this version back in place. New copies still being written are not listed.
-This lists the file's directory, which needs the privileges of `pg_ls_dir()`.
-
-    mydb=> select rev, ctime, link from datalink.revisions('/var/www/datalink/test1.txt');
-     rev |         ctime          |                                               link
-    -----+------------------------+--------------------------------------------------------------------------------------------------
-       0 | 2026-12-08 00:04:41+00 | {"a": "file:/var/www/datalink/test1.txt", "b": "079b91e3-8810-4960-8131-b22567b6b904", "k": "p"}
-      -1 | 2026-12-07 10:00:00+00 | {"a": "file:/var/www/datalink/test1.txt", "b": "c3987bb6-c7bf-4c74-bac7-4d78f5599608", "k": "p"}
-    (2 rows)
-
-The versions are ordered by the time they were written. So after going back to the previous version,
-the one which was current until then is the newest other one, and becomes -1.
-
-#### datalink.revision( datalink [ , revision integer ] ) → datalink
-Returns the datalink of one revision from `datalink.revisions()`, by default the previous one (-1).
-If there is no such revision, this is an error (HW003).
-
-Put the previous version back in place (this needs RECOVERY YES and WRITE ACCESS TOKEN or ADMIN,
-see `DLPREVIOUSCOPY()`):
-
-    mydb=> update my_table set link = datalink.revision(link,-1);
-
-    mydb=> select datalink.revision(link,-1) from my_table;
-                                                 revision
-    --------------------------------------------------------------------------------------------------
-     {"a": "file:/var/www/datalink/test1.txt", "b": "c3987bb6-c7bf-4c74-bac7-4d78f5599608", "k": "p"}
     (1 row)
 
 (In)compatibility functions
