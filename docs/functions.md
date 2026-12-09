@@ -191,6 +191,8 @@ These are specified by the SQL/MED standard.
 
 Most of these have been overloaded to work on text URLs as well as datalinks. If argument is passed as text, it is implicitly converted to datalink first.
 
+![One datalink, and what the functions make of it](url_functions.svg)
+
 #### dlurlcomplete( datalink [ , time_to_live interval ] ) → text
 
 Use `dlurlcomplete()` function to convert datalinks back to URLs. 

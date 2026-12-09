@@ -58,6 +58,7 @@ Commands:
 removing it, as the datalinker will no longer handle those files; `-f` removes it without asking.
 `add` refuses a directory of postgres itself (the data directory, a tablespace, or the home of
 `postgres`, e.g. `/var/lib/postgresql`).
+
 A typical setup:
 
     # dlfs bind mydb 5432

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="330" viewBox="0 0 760 330" font-family="DejaVu Sans, Arial, sans-serif">
+  <style>
+    .t{font-size:14px;fill:#222}
+    .s{font-size:12.5px;fill:#333}
+    .h{font-size:13px;font-weight:bold;fill:#222}
+    .code{font-family:DejaVu Sans Mono, monospace;font-size:13px;fill:#1d3f66}
+  </style>
+  <rect width="760" height="330" fill="#fff"/>
+  <text x="380" y="30" text-anchor="middle" class="t" font-weight="bold">Link control options as a number: datalink(372)</text>
+  <!-- the number -->
+  <g font-family="DejaVu Sans Mono, monospace" font-size="64" font-weight="bold" text-anchor="middle">
+    <rect x="285" y="48" width="60" height="78" rx="6" fill="#f6ead6" stroke="#b8894a"/>
+    <text x="315" y="110" fill="#7a5520">3</text>
+    <rect x="350" y="48" width="60" height="78" rx="6" fill="#dce8f5" stroke="#3b6ea8"/>
+    <text x="380" y="110" fill="#1d3f66">7</text>
+    <rect x="415" y="48" width="60" height="78" rx="6" fill="#dff0e2" stroke="#3f8a4f"/>
+    <text x="445" y="110" fill="#245a30">2</text>
+  </g>
+  <!-- connectors -->
+  <g stroke="#888" fill="none" stroke-width="1.3">
+    <path d="M315 126 V150 H125 V170"/>
+    <path d="M380 126 V170"/>
+    <path d="M445 126 V150 H635 V170"/>
+  </g>
+  <!-- hundreds -->
+  <rect x="20" y="170" width="210" height="140" rx="6" fill="#f6ead6" stroke="#b8894a"/>
+  <text x="125" y="192" text-anchor="middle" class="h">hundreds: on unlink</text>
+  <text x="34" y="216" class="s"><tspan class="code">0</tspan>  –</text>
+  <text x="34" y="238" class="s"><tspan class="code">1</tspan>  RECOVERY YES</text>
+  <text x="34" y="260" class="s"><tspan class="code">2</tspan>  ON UNLINK DELETE</text>
+  <text x="34" y="282" class="s"><tspan class="code">3</tspan>  both</text>
+  <text x="34" y="301" class="s" font-style="italic" fill="#666">(else ON UNLINK RESTORE)</text>
+  <!-- tens -->
+  <rect x="250" y="170" width="260" height="140" rx="6" fill="#dce8f5" stroke="#3b6ea8"/>
+  <text x="380" y="192" text-anchor="middle" class="h">tens: read / write access</text>
+  <text x="264" y="216" class="s"><tspan class="code">0</tspan>  READ FS, WRITE FS</text>
+  <text x="264" y="238" class="s"><tspan class="code">1</tspan>  READ FS, WRITE BLOCKED</text>
+  <text x="264" y="260" class="s"><tspan class="code">5</tspan>  READ DB, WRITE BLOCKED</text>
+  <text x="264" y="282" class="s"><tspan class="code">6</tspan>  READ DB, WRITE TOKEN</text>
+  <text x="264" y="304" class="s"><tspan class="code">7</tspan>  READ DB, WRITE ADMIN</text>
+  <!-- units -->
+  <rect x="530" y="170" width="210" height="140" rx="6" fill="#dff0e2" stroke="#3f8a4f"/>
+  <text x="635" y="192" text-anchor="middle" class="h">units: link control</text>
+  <text x="544" y="216" class="s"><tspan class="code">0</tspan>  NO LINK CONTROL</text>
+  <text x="544" y="238" class="s"><tspan class="code">1</tspan>  FILE, INTEGRITY</text>
+  <text x="560" y="254" class="s">     SELECTIVE</text>
+  <text x="544" y="276" class="s"><tspan class="code">2</tspan>  FILE, INTEGRITY ALL</text>
+  <text x="544" y="301" class="s" font-style="italic" fill="#666">(tens, hundreds need ALL)</text>
+</svg>

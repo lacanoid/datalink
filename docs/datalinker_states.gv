@@ -1,15 +1,33 @@
-digraph G {
-  // states of files in datalink.dl_linked_files
-  // labels: SQL = done in the database, datalinker = done by pg_datalinker
-  o [shape=circle label=""]
-  o -> LINK [label="link (SQL)"];
-  LINK -> LINKED [label="datalinker"];
-  LINK -> ERROR [label="datalinker"];
-  LINK -> UNLINK [label="unlink (SQL)"];
-  LINK -> o [label="unlink, not\nlinked yet (SQL)"];
-  LINKED -> UNLINK [label="unlink (SQL)"];
-  ERROR -> o [label="unlink (SQL)"];
-  UNLINK -> LINK [label="link, new\ntoken (SQL)"];
-  UNLINK -> LINKED [label="link, same\ntoken (SQL)"];
-  UNLINK -> o [label="datalinker"];
+digraph states {
+  // states of a file in datalink.dl_linked_files
+  graph [rankdir=LR fontname="DejaVu Sans" fontsize=12 nodesep=0.5 ranksep=0.9 bgcolor=white pad=0.2]
+  node  [fontname="DejaVu Sans" fontsize=13 shape=box style="rounded,filled" penwidth=1.3]
+  edge  [fontname="DejaVu Sans" fontsize=11 penwidth=1.2]
+
+  none   [label="" shape=circle style=filled fillcolor="#444444" width=0.18]
+  gone   [label="" shape=doublecircle style=filled fillcolor="#444444" width=0.12]
+  LINK   [fillcolor="#fff3c4" color="#b8894a"]
+  LINKED [fillcolor="#dff0e2" color="#3f8a4f"]
+  UNLINK [fillcolor="#fff3c4" color="#b8894a"]
+  ERROR  [fillcolor="#f8d7d3" color="#c0392b"]
+
+  // SQL (blue): at commit
+  edge [color="#3b6ea8" fontcolor="#1d3f66"]
+  none   -> LINK   [label="link"]
+  LINK   -> UNLINK [label="unlink"]
+  LINK   -> gone   [label="unlink, never\nlinked"]
+  LINKED -> UNLINK [label="unlink\n(also to relink)"]
+  UNLINK -> LINK   [label="link: new version\nor other options\n(relink)"]
+  UNLINK -> LINKED [label="link: same version\nand options"]
+  ERROR  -> gone   [label="unlink"]
+
+  // datalinker (green): after commit
+  edge [color="#3f8a4f" fontcolor="#245a30" style=bold]
+  LINK   -> LINKED [label="done"]
+  LINK   -> ERROR  [label="failed"]
+  UNLINK -> gone   [label="done"]
+
+  { rank=same; LINKED; ERROR }
+  graph [labelloc=b label=<<font point-size="11"><font color="#1d3f66">blue: SQL, at commit</font>     <font color="#245a30"><b>green: datalinker, after commit</b></font></font>>]
+  //legend [shape=plaintext style="" label=<<font point-size="11"><font color="#1d3f66">blue: SQL, at commit</font>   <font color="#245a30"><b>green: datalinker, after commit</b></font></font>>]
 }

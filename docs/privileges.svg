@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="580" viewBox="0 0 920 580" font-family="DejaVu Sans, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#444"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#3f8a4f"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c0392b"/></marker>
+  </defs>
+  <style>
+    .h{font-size:14px;font-weight:bold}
+    .z{font-size:13px;font-weight:bold;letter-spacing:0.5px}
+    .s{font-size:12.5px;fill:#222}
+    .m{font-family:DejaVu Sans Mono, monospace;font-size:12px;fill:#222}
+    .n{font-size:11.5px;fill:#555;font-style:italic}
+  </style>
+  <rect width="920" height="580" fill="#fff"/>
+  <text x="20" y="28" class="h">Who runs as whom: privileges and what limits them</text>
+
+  <!-- zone: database roles -->
+  <rect x="20" y="45" width="880" height="70" rx="8" fill="#f4f4f4" stroke="#888" stroke-dasharray="6 4"/>
+  <text x="34" y="66" class="z" fill="#555">DATABASE ROLES (any user)</text>
+  <text x="34" y="88" class="s">use datalinks in their tables; read and write files with SQL functions only where</text>
+  <text x="34" y="105" class="s"><tspan class="m">datalink.access</tspan> grants it for the directory (SELECT, CREATE, DELETE …)</text>
+
+  <!-- zone: postgres -->
+  <rect x="20" y="135" width="470" height="200" rx="8" fill="#dce8f5" stroke="#3b6ea8" stroke-dasharray="6 4"/>
+  <text x="34" y="156" class="z" fill="#1d3f66">OS USER postgres</text>
+  <rect x="40" y="168" width="210" height="150" rx="8" fill="#fff" stroke="#3b6ea8"/>
+  <text x="145" y="190" text-anchor="middle" class="h">PostgreSQL</text>
+  <text x="145" y="206" text-anchor="middle" class="s">+ extension datalink</text>
+  <text x="52" y="232" class="s">• decides, checks early</text>
+  <text x="52" y="250" class="s">• reads files</text>
+  <text x="52" y="268" class="s">• writes only new files</text>
+  <text x="62" y="284" class="s">and new copies</text>
+  <text x="52" y="302" class="s">• changes no linked file</text>
+  <rect x="265" y="168" width="205" height="150" rx="8" fill="#fff" stroke="#b8894a"/>
+  <text x="367" y="190" text-anchor="middle" class="h">pg_dlfuse</text>
+  <text x="367" y="206" text-anchor="middle" class="s">on <tspan class="m">/dlfs</tspan></text>
+  <text x="277" y="232" class="s">• opens a file only with</text>
+  <text x="287" y="248" class="s">a valid token</text>
+  <text x="277" y="266" class="s">• lists no directories</text>
+  <text x="277" y="284" class="s">• follows no symlinks</text>
+
+  <!-- zone: root -->
+  <rect x="510" y="135" width="390" height="200" rx="8" fill="#dff0e2" stroke="#3f8a4f" stroke-dasharray="6 4"/>
+  <text x="524" y="156" class="z" fill="#245a30">OS USER root</text>
+  <rect x="530" y="168" width="350" height="150" rx="8" fill="#fff" stroke="#3f8a4f"/>
+  <text x="705" y="190" text-anchor="middle" class="h">pg_datalinker</text>
+  <text x="705" y="206" text-anchor="middle" class="s">does only what committed rows say</text>
+  <text x="542" y="232" class="s">• only under the prefixes it is given</text>
+  <text x="542" y="250" class="s">• never in postgres directories</text>
+  <text x="542" y="268" class="s">• no symlinks, no hard-linked files</text>
+  <text x="542" y="286" class="s">• deletes only files created from SQL,</text>
+  <text x="552" y="302" class="s">or with ON UNLINK DELETE and privilege</text>
+
+  <path d="M145 168 V162 H705 V166" fill="none" stroke="#3f8a4f" marker-end="url(#g)"/>
+  <text x="380" y="342" class="n"></text>
+
+  <!-- file system -->
+  <rect x="20" y="360" width="880" height="200" rx="8" fill="#f6ead6" stroke="#b8894a"/>
+  <text x="34" y="382" class="z" fill="#7a5520">FILE SYSTEM</text>
+  <rect x="40" y="395" width="520" height="150" rx="6" fill="#fff" stroke="#b8894a" stroke-width="1.5"/>
+  <text x="52" y="415" class="s" font-weight="bold">prefixes (<tspan class="m">pg_datalinker.prefix</tspan>), e.g. <tspan class="m">/var/www/datalink/</tspan></text>
+  <text x="52" y="440" class="s">linked files: immutable, owned by postgres (READ ACCESS DB)</text>
+  <text x="52" y="460" class="s">versions <tspan class="m">file#token</tspan>, new copies from SQL</text>
+  <text x="52" y="480" class="s">other files: untouched, as their owners left them</text>
+  <rect x="580" y="395" width="300" height="150" rx="6" fill="#f8d7d3" stroke="#c0392b"/>
+  <text x="592" y="415" class="s" font-weight="bold" fill="#8e2a20">never touched</text>
+  <text x="592" y="440" class="s">data directory, <tspan class="m">pg_wal</tspan>,</text>
+  <text x="592" y="458" class="s">tablespaces, home of postgres</text>
+  <text x="592" y="482" class="s">everything outside</text>
+  <text x="592" y="500" class="s">the prefixes</text>
+
+  <path d="M545 320 V393" stroke="#3f8a4f" stroke-width="2" marker-end="url(#g)"/>
+  
+  <path d="M145 320 V393" stroke="#444" stroke-dasharray="5 3" marker-end="url(#a)"/>
+  <path d="M367 320 V393" stroke="#444" marker-end="url(#a)"/>
+  <text x="160" y="352" class="n">new copies</text>
+  <text x="380" y="352" class="n">reads, writes</text>
+  <text x="555" y="352" class="n" fill="#245a30">changes</text>
+  
+</svg>

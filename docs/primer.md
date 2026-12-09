@@ -5,6 +5,10 @@ Getting started
 
 A short tour: link a file, read it, write a new version, and unlink it.
 
+These are the parts, and how they work together:
+
+![The parts of the datalink system](architecture_overview.svg)
+
 Setup
 -----
 

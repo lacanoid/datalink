@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="464" viewBox="0 0 900 464" font-family="DejaVu Sans, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#444444"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#3f8a4f"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c0392b"/></marker>
+  </defs>
+  <style>
+    .h{font-size:13.5px;font-weight:bold}
+    .s{font-size:12.5px}
+    .m{font-family:DejaVu Sans Mono, monospace;font-size:12px}
+    .n{font-size:11.5px;font-style:italic}
+    .s,.m,.n{stroke:#ffffff;stroke-width:4px;stroke-linejoin:round;paint-order:stroke}
+    .plain text, .h{stroke:none}
+  </style>
+  <rect width="900" height="464" fill="#ffffff"/>
+  <text x="20" y="32" font-size="14" font-weight="bold">Reading a file on a foreign server</text>
+  <path d="M170.0 110 V444" stroke="#bbbbbb" stroke-dasharray="2 4"/><path d="M450.0 110 V444" stroke="#bbbbbb" stroke-dasharray="2 4"/><path d="M730.0 110 V444" stroke="#bbbbbb" stroke-dasharray="2 4"/>
+  <rect x="42.0" y="70" width="256" height="40" rx="8" fill="#f4f4f4" stroke="#888888" stroke-width="1.4"/>
+<text x="170.0" y="95" text-anchor="middle" class="h" fill="#222222">psql (alice)</text>
+<rect x="322.0" y="70" width="256" height="40" rx="8" fill="#dce8f5" stroke="#3b6ea8" stroke-width="1.4"/>
+<text x="450.0" y="95" text-anchor="middle" class="h" fill="#1d3f66">PostgreSQL mydb</text>
+<rect x="602.0" y="70" width="256" height="40" rx="8" fill="#dce8f5" stroke="#3b6ea8" stroke-width="1.4"/>
+<text x="730.0" y="87" text-anchor="middle" class="h" fill="#1d3f66">otherdb</text>
+<text x="730.0" y="103" text-anchor="middle" class="h" fill="#1d3f66">other.example.org</text>
+<path d="M174.0 166 H444.0" stroke="#444444" stroke-width="1.3" marker-end="url(#a)"/>
+<text x="310.0" y="143" text-anchor="middle" class="m" fill="#222">select body from datalink.curl_get(</text>
+<text x="310.0" y="159" text-anchor="middle" class="m" fill="#222">  'file://otherdb/etc/issue');</text>
+<rect x="313.75" y="188" width="272.5" height="44" rx="4" fill="#fffbe6" stroke="#b8894a"/>
+<g class="plain"><text x="450.0" y="206" text-anchor="middle" class="s" fill="#222">server name otherdb: a postgres_fdw</text>
+<text x="450.0" y="222" text-anchor="middle" class="s" fill="#222">foreign server? dblink installed?</text></g>
+<path d="M454.0 278 H724.0" stroke="#444444" stroke-width="1.3" marker-end="url(#a)"/>
+<text x="590.0" y="255" text-anchor="middle" class="s" fill="#222">dblink, as the role of the user mapping:</text>
+<text x="590.0" y="271" text-anchor="middle" class="m" fill="#222">datalink.curl_get() for /etc/issue</text>
+<rect x="610.0" y="300" width="240.0" height="44" rx="4" fill="#fffbe6" stroke="#b8894a"/>
+<g class="plain"><text x="730.0" y="318" text-anchor="middle" class="s" fill="#222">runs with the privileges</text>
+<text x="730.0" y="334" text-anchor="middle" class="s" fill="#222">of that role there</text></g>
+<path d="M726.0 374 H456.0" stroke="#444444" stroke-width="1.3" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="590.0" y="367" text-anchor="middle" class="s" fill="#222">body</text>
+<path d="M446.0 412 H176.0" stroke="#444444" stroke-width="1.3" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="310.0" y="405" text-anchor="middle" class="m" fill="#222">Ubuntu 23.10 \n \l</text>
+</svg>

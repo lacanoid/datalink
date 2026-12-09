@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="470" viewBox="0 0 940 470" font-family="DejaVu Sans, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#444"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c0392b"/></marker>
+  </defs>
+  <style>
+    .h{font-size:14px;font-weight:bold}
+    .s{font-size:12.5px;fill:#222}
+    .m{font-family:DejaVu Sans Mono, monospace;font-size:11.5px;fill:#222}
+    .n{font-size:11.5px;fill:#555;font-style:italic}
+    .k{font-size:13px;font-weight:bold;fill:#fff}
+  </style>
+  <rect width="940" height="470" fill="#fff"/>
+  <text x="20" y="28" class="h">Reading a file linked with READ ACCESS DB</text>
+  <!-- bands -->
+  <rect x="10" y="44" width="920" height="150" fill="#dce8f5" opacity="0.55"/>
+  <text x="22" y="64" class="n" fill="#1d3f66">control: the database decides who may read what</text>
+  <rect x="10" y="250" width="920" height="210" fill="#f6ead6" opacity="0.6"/>
+  <text x="22" y="270" class="n" fill="#7a5520">data: files are read directly, not through the database</text>
+
+  <!-- nodes -->
+  <rect x="30" y="90" width="170" height="70" rx="8" fill="#fff" stroke="#888"/>
+  <text x="115" y="118" text-anchor="middle" class="h">application</text>
+  <text x="115" y="138" text-anchor="middle" class="s">(may read report)</text>
+  <rect x="360" y="80" width="250" height="90" rx="10" fill="#fff" stroke="#3b6ea8" stroke-width="1.5"/>
+  <text x="485" y="106" text-anchor="middle" class="h" fill="#1d3f66">PostgreSQL + datalink</text>
+  <text x="485" y="128" text-anchor="middle" class="m">dlurlpath(link)</text>
+  <text x="485" y="148" text-anchor="middle" class="m">dl_authorize(path)</text>
+  <rect x="30" y="300" width="170" height="70" rx="8" fill="#fff" stroke="#888"/>
+  <text x="115" y="328" text-anchor="middle" class="h">any program</text>
+  <text x="115" y="348" text-anchor="middle" class="s">cat, a web server …</text>
+  <rect x="360" y="300" width="250" height="70" rx="10" fill="#fff3c4" stroke="#b8894a" stroke-width="1.5"/>
+  <text x="485" y="328" text-anchor="middle" class="h" fill="#7a5520">pg_dlfuse on /dlfs</text>
+  <text x="485" y="348" text-anchor="middle" class="s">or the Apache module</text>
+  <rect x="720" y="290" width="195" height="90" rx="6" fill="#fff" stroke="#b8894a" stroke-width="2"/>
+  <text x="735" y="312" class="m">/var/www/datalink/</text>
+  <text x="735" y="330" class="m">  report.txt</text>
+  <text x="735" y="352" class="n">owned by postgres, 0440,</text>
+  <text x="735" y="368" class="n">immutable</text>
+
+  <!-- steps -->
+  <g>
+  <path d="M200 125 H358" stroke="#444" marker-end="url(#a)"/>
+  <circle cx="225" cy="110" r="10" fill="#3b6ea8"/><text x="225" y="115" text-anchor="middle" class="k">1</text>
+  <text x="242" y="114" class="s">select dlurlpath(link)</text>
+  <path d="M360 150 C 300 175, 240 190, 210 230 S 160 270, 140 298" fill="none" stroke="#444" marker-end="url(#a)"/>
+  <circle cx="250" cy="200" r="10" fill="#3b6ea8"/><text x="250" y="205" text-anchor="middle" class="k">2</text>
+  <text x="266" y="205" class="s">path with a read token, valid for a while:</text>
+  <text x="266" y="224" class="m">/dlfs/var/www/datalink/TOKEN~report.txt</text>
+  <path d="M200 335 H358" stroke="#444" marker-end="url(#a)"/>
+  <circle cx="225" cy="320" r="10" fill="#7a5520"/><text x="225" y="325" text-anchor="middle" class="k">3</text>
+  <text x="242" y="324" class="s">open the path</text>
+  <path d="M555 298 V172" stroke="#444" marker-end="url(#a)"/>
+  <path d="M595 172 V298" stroke="#444" marker-end="url(#a)"/>
+  <circle cx="575" cy="235" r="10" fill="#7a5520"/><text x="575" y="240" text-anchor="middle" class="k">4</text>
+  <text x="607" y="232" class="s">valid token, and the file</text>
+  <text x="607" y="248" class="s">is the one linked? yes</text>
+  <path d="M610 335 H718" stroke="#444" marker-end="url(#a)"/>
+  <circle cx="640" cy="320" r="10" fill="#7a5520"/><text x="640" y="325" text-anchor="middle" class="k">5</text>
+  <text x="656" y="324" class="s">read</text>
+  <!-- direct access refused -->
+  <path d="M115 370 C 140 420, 600 420, 790 384" fill="none" stroke="#c0392b" stroke-dasharray="5 3" marker-end="url(#r)"/>
+  <text x="420" y="452" text-anchor="middle" class="s" fill="#8e2a20">directly, without a token: permission denied</text>
+  </g>
+</svg>

@@ -199,6 +199,12 @@ commit;
 drop table mk;
 set client_min_messages = notice;
 
+-- names with tokens are given by the database
+select datalink.dl_path_token('/var/www/datalink/installcheck/11111111-2222-3333-4444-555555555555~x.txt#66666666-2222-3333-4444-555555555555');
+\set VERBOSITY terse
+select datalink.write_text('/var/www/datalink/installcheck/11111111-2222-3333-4444-555555555555~x.txt','x'); -- err
+\set VERBOSITY default
+
 update datalink.directory 
    set dirname='www'
  where dirpath='/var/www/datalink/';

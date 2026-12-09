@@ -86,17 +86,14 @@ select f(datalink.write_text(:'d'||'lk-2e.txt','temporary'));
 select f(datalink.write_text(:'d'||'lk-2f.txt','persistent',1));
 insert into t2 values (3, datalink.write_text(dlvalue(:'d'||'lk-2g.txt'),'linked'));
 rollback;
-call datalink.commit();
-select f(:'d'||'lk-2e.txt') as temporary, f(:'d'||'lk-2f.txt') as persistent,
-       f(:'d'||'lk-2g.txt') as linked;
-select * from lf;
-
 -- linked and unlinked in one transaction: stays (no ON UNLINK DELETE)
 begin;
 insert into t2 values (4, datalink.write_text(dlvalue(:'d'||'lk-2h.txt'),'linked'));
 delete from t2 where id = 4;
 commit;
 call datalink.commit();
+select f(:'d'||'lk-2e.txt') as temporary, f(:'d'||'lk-2f.txt') as persistent,
+       f(:'d'||'lk-2g.txt') as linked;
 select f(:'d'||'lk-2h.txt');
 select * from lf;
 truncate t2;
@@ -111,14 +108,13 @@ insert into t3 values (1, datalink.write_text(dlvalue(:'d'||'lk-3a.txt'),'one'))
 call datalink.commit();
 select f(:'d'||'lk-3a.txt');
 delete from t3;
-call datalink.commit();
-select f(:'d'||'lk-3a.txt');     -- deleted
 -- linked and unlinked again in one transaction
 begin;
 insert into t3 values (2, datalink.write_text(dlvalue(:'d'||'lk-3b.txt'),'two'));
 delete from t3;
 commit;
 call datalink.commit();
+select f(:'d'||'lk-3a.txt');     -- deleted
 select f(:'d'||'lk-3b.txt');     -- deleted
 select * from lf;
 
@@ -189,7 +185,6 @@ select read_text(:'d'||'lk-5b.txt');
 select rev, read_text(link) from datalink.revisions(:'d'||'lk-5b.txt');
 update t5b set link = datalink.revision(link,-3);  -- err, no such revision
 drop table t5b;
-call datalink.commit();
 
 -- without RECOVERY YES there are no versions to go back to, but a file
 -- can be replaced (WRITE ACCESS TOKEN or ADMIN)
@@ -227,7 +222,6 @@ call datalink.commit();
 select read_text(link) from t6;
 select * from nf;                      -- the other new copy is purged
 delete from t6;
-call datalink.commit();
 
 ----------------------------------------------------------------------
 -- 7. one file linked from two transactions at the same time
@@ -239,7 +233,7 @@ select dblink_exec('a','begin');
 select dblink_exec('a','insert into public.t7 values (1, dlvalue(''/var/www/datalink/installcheck/lk-7.txt''))');
 -- waits for a
 select dblink_send_query('b','insert into public.t7 values (2, dlvalue(''/var/www/datalink/installcheck/lk-7.txt''))');
-select pg_sleep(0.5);
+select pg_sleep(0.2);
 select dblink_exec('a','commit');
 select * from dblink_get_result('b',false) as (r text);
 select dblink_error_message('b');   -- linked concurrently
@@ -326,19 +320,53 @@ commit;
 call datalink.commit();
 select id from t10;
 select * from lf;
--- moved to a column with other link control options
-begin;
-update t10 set link2 = link, link = null;  -- err, other options
-rollback;
-update t10 set link = null;
-call datalink.commit();          -- (else: already linked, until the datalinker has unlinked it)
-update t10 set link2 = dlvalue(:'d'||'lk-10.txt');
+-- moved to a column with other link control options in one update: relinked
+update t10 set link2 = link, link = null;
 call datalink.commit();
 select * from lf;
+\! sh test/linker.sh imm lk-10.txt
 update t10 set link2 = null;     -- ON UNLINK DELETE
 call datalink.commit();
 select f(:'d'||'lk-10.txt');
 drop table t10;
+
+----------------------------------------------------------------------
+-- 11. link control options changed with files linked: they are relinked
+create table t11 (id int, link datalink(2));
+\! echo eleven > /var/www/datalink/installcheck/lk-11.txt; chmod 644 /var/www/datalink/installcheck/lk-11.txt
+insert into t11 values (1, dlvalue(:'d'||'lk-11.txt'));
+call datalink.commit();
+-- blocked
+update datalink.columns set write_access='BLOCKED' where table_name='t11';
+call datalink.commit();
+select * from lf where file = 'lk-11.txt';
+select f(:'d'||'lk-11.txt');
+\! sh test/linker.sh imm lk-11.txt
+-- READ ACCESS DB, RECOVERY YES: a recovery copy is made, and archived
+update datalink.columns set read_access='DB', recovery='YES' where table_name='t11';
+call datalink.commit();
+select * from lf where file = 'lk-11.txt';
+select f(:'d'||'lk-11.txt');
+\! sh test/linker.sh imm lk-11.txt
+select rev, read_text(link) from datalink.revisions(:'d'||'lk-11.txt');
+-- WRITE ACCESS ADMIN: only the database changes, at once, no relink
+update datalink.columns set write_access='ADMIN' where table_name='t11';
+select * from lf where file = 'lk-11.txt';
+-- ON UNLINK DELETE: relinked, the same version: not put in place nor archived again
+update datalink.columns set on_unlink='DELETE' where table_name='t11';
+call datalink.commit();
+select * from lf where file = 'lk-11.txt';
+select f(:'d'||'lk-11.txt');
+-- back to FS: owner and mode restored, not blocked, not deleted
+update datalink.columns set read_access='FS', write_access='FS', recovery='NO', on_unlink='NONE'
+ where table_name='t11';
+call datalink.commit();
+select * from lf where file = 'lk-11.txt';
+select f(:'d'||'lk-11.txt');
+\! sh test/linker.sh imm lk-11.txt
+drop table t11;
+call datalink.commit();
+select f(:'d'||'lk-11.txt');
 
 ----------------------------------------------------------------------
 -- the end
@@ -351,4 +379,5 @@ select * from nf;
 select links > 0 as links, unlinks > 0 as unlinks from datalink.status;
 \! sh test/linker.sh stop
 \! sh test/linker.sh errors
+\! sh test/linker.sh archive
 \! sh test/linker.sh clean

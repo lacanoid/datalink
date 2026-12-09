@@ -46,6 +46,20 @@ ALTER  DOMAIN file_path ADD CONSTRAINT file_path_noserver
        CHECK(not value like '%//%');
 /* ADD ADDITIONAL CONSTRAINTS FOR FILENAMES HERE */
 
+-- The tokens in a path (or a file: URL): a token before the file name,
+-- separated by one of ,;_:@~ (read and write paths, e.g. dir/TOKEN~name),
+-- and a version token after it (dir/name#TOKEN). dir ends with a slash,
+-- name is the rest (with a version token, if any). All null if there is
+-- no slash in the path.
+CREATE FUNCTION dl_path_token(text,
+  OUT dir text, OUT token dl_token, OUT name text, OUT version dl_token)
+LANGUAGE sql IMMUTABLE STRICT AS $$
+select m[1], m[3]::datalink.dl_token, m[4],
+       (regexp_match(m[4],'#([[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12})$','i'))[1]::datalink.dl_token
+  from (select regexp_match($1,'^(.*/)(([[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12})[,;_:@~])?([^/]*)$','i') as m) x
+$$;
+COMMENT ON FUNCTION dl_path_token(text) IS 'Tokens in a path: before the file name (TOKEN~name), and the version token (name#TOKEN)';
+
 /*
 CREATE DOMAIN pg_catalog.datalink AS jsonb;
 COMMENT ON DOMAIN pg_catalog.datalink IS 'SQL/MED DATALINK like type for storing URLs';
@@ -770,15 +784,12 @@ begin
     return false;
   -- scheduled for unlinking by datalinker but not processed yet
   elsif r.state in ('UNLINK') then
-     if r.lco is distinct from my_lco
-     then
-        raise exception 'DATALINK EXCEPTION - external file already linked' 
-          using errcode = 'HW002', 
-          detail = format('Cannot change link control options in update');
-        return false;
-     end if;
-     
-     if r.token is not distinct from my_token
+     -- unlinked, but the datalinker has not got to it yet: link it again.
+     -- The same version with the same options is simply linked again.
+     -- A new version or other link control options (another column, or
+     -- modlco()) make it a relink: the datalinker restores the file as
+     -- it was before it was linked, and links it as asked now.
+     if r.token is not distinct from my_token and r.lco is not distinct from my_lco
      then -- same file and protection
         update datalink.dl_linked_files
            set state='LINKED',
@@ -795,6 +806,7 @@ begin
         update datalink.dl_linked_files
            set state='LINK',
                token=my_token,
+               lco=my_lco,
                attrelid=my_regclass,
                attnum=my_attnum,
                address=my_address,
@@ -804,11 +816,6 @@ begin
                txid=default
          where path = file_path and state='UNLINK';
         notify "datalink.linker_jobs";
-
-      --  raise exception 'DATALINK EXCEPTION - external file already linked' 
-      --  using errcode = 'HW002', 
-      --  detail = format('file is waiting for unlink ''%s'' by datalinker process',r.path);
-
      end if; -- token changed
 
   else -- other link state
@@ -1119,6 +1126,8 @@ AS $$
 declare
  obj record;
  js json;
+ has_values boolean;
+ roles oid[];
 begin
 -- RAISE NOTICE 'DATALINK EVENT [%] TAG [%] ROLE % %', tg_event, tg_tag, current_role, current_setting('is_superuser');
 
@@ -1126,6 +1135,29 @@ begin
 
  if tg_tag in ('CREATE TABLE','CREATE TABLE AS','SELECT INTO','ALTER TABLE') 
  then
+  -- create table as and select into copy the values before the triggers exist,
+  -- so the files would not be linked from the new table
+  if tg_tag in ('CREATE TABLE AS','SELECT INTO') then
+   for obj in
+     select c.regclass, c.column_name
+       from pg_event_trigger_ddl_commands() d
+       join datalink.dl_columns c on (c.regclass = d.objid)
+       join datalink.link_control_options o on (o.lco = c.lco)
+      where d.object_type = 'table' and o.integrity = 'ALL'
+   loop
+     execute format('select exists (select from %s where %I is not null)',
+                    obj.regclass, obj.column_name)
+        into has_values;
+     if has_values then
+       raise exception 'DATALINK EXCEPTION'
+             using errcode = 'HW000',
+             detail = format('%s cannot copy datalinks with INTEGRITY ALL into %s (%I)',
+                             tg_tag, obj.regclass, obj.column_name),
+             hint = 'create the table first, then use INSERT ... SELECT, or cast the column to datalink';
+     end if;
+   end loop;
+  end if;
+
   -- update triggers on tables with datalinks
    for obj in select * from datalink.dl_trigger_advice()
    where not valid
@@ -1179,6 +1211,23 @@ begin
    end loop;
  end if; -- tg_tag in (...)
 
+ if tg_tag = 'DROP OWNED' then
+  -- DROP OWNED BY revoked SELECT on datalink.dl_directory_roles from the roles,
+  -- so remove them from datalink.directory too
+  roles := array(select datalink.dl_directory_roles_unmarked());
+  if cardinality(roles) > 0 then
+   update datalink.dl_directory d
+      set dirowner = case when dirowner::oid = any(roles) then null else dirowner end,
+          diracl = (select array_agg(a)
+                      from unnest(d.diracl) a
+                     where not exists (select from aclexplode(array[a]) e
+                                        where e.grantee = any(roles) or e.grantor = any(roles)))
+    where dirowner::oid = any(roles)
+       or exists (select from aclexplode(nullif(d.diracl,'{}')) e
+                   where e.grantee = any(roles) or e.grantor = any(roles));
+  end if;
+ end if; -- drop owned
+
  elsif tg_event = 'sql_drop' then
   -- unlink files referenced by dropped tables
   for obj in
@@ -1219,7 +1268,8 @@ alter function dl_trigger_event() owner to postgres;
 --------------------------------------------------------------- ---------------
 
 create event trigger datalink_event_trigger_end on ddl_command_end
-when tag in ('CREATE TABLE','CREATE TABLE AS','SELECT INTO','ALTER TABLE') 
+when tag in ('CREATE TABLE','CREATE TABLE AS','SELECT INTO','ALTER TABLE',
+             'DROP OWNED') 
 execute procedure dl_trigger_event();
 
 create event trigger datalink_event_trigger_drop
@@ -1875,7 +1925,7 @@ elsif($url=~m|^file://[^/]|i && !($url=~m|^file://localhost/|i)) {
   $r->{url}=$url;
 }
 # -------- handle file: URLs on localhost with embedded tokens
-elsif($url=~m|^file:/.*/(([[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12})[,;_:@~])?(.+)$|i) {
+elsif($url=~m|^file:/.*/.+$|i) {
   if( $url ) {
    my $p = spi_prepare(q{select datalink.dl_url_authorize($1) as url},'text');
    my $v = spi_exec_prepared($p,$url);
@@ -2229,7 +2279,15 @@ begin
                or (old_options.read_access>'FS' and new_options.read_access='FS')
                or (old_options.write_access='FS' and new_options.write_access>'FS')
                or (old_options.write_access>'FS' and new_options.write_access='FS')
-               or (old_options.recovery='NO' and new_options.recovery='YES');
+               or (old_options.recovery='NO' and new_options.recovery='YES')
+               or (old_options.on_unlink<>'DELETE' and new_options.on_unlink='DELETE');
+   -- Complicated changes change the files (owner and mode, immutable flag,
+   -- recovery copy) or what is done with them on unlink (ON UNLINK DELETE
+   -- is recorded when a file is linked, and needs the DELETE privilege):
+   -- with INTEGRITY ALL, the files are relinked with the new options.
+   -- The others (WRITE ACCESS BLOCKED, TOKEN and ADMIN among themselves,
+   -- RECOVERY YES to NO, ON UNLINK DELETE to RESTORE) only change what
+   -- the database allows, and just update dl_linked_files.lco below.
    if complicated then
     e := format('select count(%I) from %s where %I is not null limit 1',
       my_column_name,cast(my_regclass as text),my_column_name);
@@ -2247,9 +2305,19 @@ begin
              from datalink.dl_linked_files
             where attrelid = my_regclass and attnum = co.attnum
             order by path;
-        elsif old_options.integrity < 'ALL' and new_options.integrity = 'ALL' then
+        elsif new_options.integrity = 'ALL' then
+          if old_options.integrity = 'ALL' then
+            -- relink files: unlink them here, so that linking them again
+            -- below with the new options (and all its checks) makes it a
+            -- relink, which the datalinker does in one step
+            perform datalink.dl_file_unlink(path)
+               from datalink.dl_linked_files
+              where attrelid = my_regclass and attnum = co.attnum
+                and state <> 'UNLINK'
+              order by path;
+          end if;
           -- link files
-          e := format('select %I as link from %s where %I is not null',
+          e := format('select %I::datalink as link from %s where %I is not null',
                       my_column_name,cast(my_regclass as text),my_column_name);
           for obj in execute e
           loop
@@ -2278,7 +2346,7 @@ begin
           end loop;
         elsif old_options.integrity = 'NONE' and new_options.integrity = 'SELECTIVE' then
           -- check that referenced files and web resources exist
-          e := format('select %I as link from %s where %I is not null',
+          e := format('select %I::datalink as link from %s where %I is not null',
                       my_column_name,cast(my_regclass as text),my_column_name);
           for obj in execute e
           loop
@@ -2757,14 +2825,12 @@ declare
   mypath text;
   t text;
   f record;
-  m text[];
+  pt record;
 begin
  -- check for embedded token
- m := regexp_matches($1,
-   '^(.*/)(([[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12})[,;_:@~])?(.*)$',
-   'i');
- mypath := coalesce(m[1]||m[4],$1);
- t := m[3]::datalink.dl_token;
+ pt := datalink.dl_path_token($1);
+ mypath := coalesce(pt.dir||pt.name,$1);
+ t := pt.token;
  if op <> 'f' then  -- FUSE paths are relative to the mount point
    mypath := regexp_replace(mypath,'^/dlfs/','/');
  end if;
@@ -3497,6 +3563,77 @@ end
 $$;
 
 --------------------------------------------------------------- ---------------
+-- roles named in datalink.directory cannot be dropped
+--------------------------------------------------------------- ---------------
+
+-- PostgreSQL does not know that roles are named in datalink.directory.
+-- Each such role gets SELECT on this table, which PostgreSQL does know about,
+-- so DROP ROLE fails while a role is named. DROP OWNED BY revokes it, and then
+-- dl_trigger_event() removes the role from datalink.directory.
+create table dl_directory_roles ();
+comment on table dl_directory_roles
+     is 'Roles named in datalink.directory have SELECT here, so that they cannot be dropped';
+
+-- roles named in datalink.directory (not PUBLIC, nor roles which do not exist)
+create function dl_directory_roles_named() returns setof oid
+language sql stable as $$
+  select r.oid from pg_catalog.pg_roles r
+   where r.oid in (select dirowner::oid from datalink.dl_directory
+                   union all
+                   select e.grantee from datalink.dl_directory d, aclexplode(nullif(d.diracl,'{}')) e
+                   union all
+                   select e.grantor from datalink.dl_directory d, aclexplode(nullif(d.diracl,'{}')) e)
+$$ set search_path=pg_catalog,pg_temp;
+
+-- roles with SELECT on datalink.dl_directory_roles, and its owner
+create function dl_directory_roles_marked() returns setof oid
+language sql stable as $$
+  select c.relowner from pg_catalog.pg_class c
+   where c.oid = 'datalink.dl_directory_roles'::regclass
+  union
+  select e.grantee from pg_catalog.pg_class c, aclexplode(nullif(c.relacl,'{}')) e
+   where c.oid = 'datalink.dl_directory_roles'::regclass
+     and e.privilege_type = 'SELECT'
+$$ set search_path=pg_catalog,pg_temp;
+
+-- roles named in datalink.directory, but without SELECT on datalink.dl_directory_roles
+create function dl_directory_roles_unmarked() returns setof oid
+language sql stable as $$
+  select datalink.dl_directory_roles_named()
+  except
+  select datalink.dl_directory_roles_marked()
+$$ set search_path=pg_catalog,pg_temp;
+
+-- grant SELECT on datalink.dl_directory_roles to the roles named in datalink.directory,
+-- and revoke it from the others
+create function dl_trigger_directory_roles() returns trigger
+language plpgsql security definer as $$
+declare
+  r oid;
+begin
+  for r in select datalink.dl_directory_roles_unmarked() loop
+    execute format('grant select on datalink.dl_directory_roles to %I',
+                   (select rolname from pg_roles where oid = r));
+  end loop;
+  for r in select datalink.dl_directory_roles_marked()
+           except
+           select datalink.dl_directory_roles_named()
+  loop
+    if r <> (select relowner from pg_class where oid = 'datalink.dl_directory_roles'::regclass) then
+      execute format('revoke select on datalink.dl_directory_roles from %I',
+                     (select rolname from pg_roles where oid = r));
+    end if;
+  end loop;
+  return null;
+end
+$$ set search_path=pg_catalog,pg_temp;
+alter function dl_trigger_directory_roles() owner to postgres;
+
+create trigger dl_directory_roles
+after insert or update or delete or truncate on dl_directory
+for each statement execute procedure dl_trigger_directory_roles();
+
+--------------------------------------------------------------- ---------------
 -- inquire file access permitions
 --------------------------------------------------------------- ---------------
 
@@ -3760,19 +3897,17 @@ CREATE FUNCTION dl_url_makeinsight(
 RETURNS text LANGUAGE plpgsql
 AS $$
 declare
-  m text[];
+  pt record;
 begin
  if $1 is null or $2 is null then return null; end if;
  -- check for read token
- m := regexp_matches(url,
-   '^([^#]*/)(([[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12})[,;_:@~])?(.*)$',
-   'i');
+ pt := datalink.dl_path_token(url);
  if time_to_live > '0' then
   insert into datalink.insight (link_token,expires)
   values (link_token,now()+time_to_live) 
   returning read_token into link_token;
  end if;
- return coalesce(m[1]||link_token||'~'||m[4],$1);
+ return coalesce(pt.dir||link_token||'~'||pt.name,$1);
 end
 $$;
 
@@ -3825,6 +3960,13 @@ begin
             format(e'\nFILE:  %s',$1)
     using detail = 'Existing file cannot be made new';
   end if;
+  -- a name like a path with a token (TOKEN~name) could be taken for one
+  if (datalink.dl_path_token($1)).token is not null then
+    raise exception 'DATALINK EXCEPTION - referenced file not valid'
+          using errcode = 'HW007',
+                detail = format('"%s" has a name like a path with a token',$1),
+                hint = 'tokens in file names are given by the database';
+  end if;
   IF NOT EXISTS (select 1 from datalink.dl_new_files where path = $1) THEN
     my_txid := pg_current_xact_id();
     sql := format('insert into datalink.dl_new_files (kind,path,txid,regrole,oldlink,token,expires,options)'||
@@ -3869,11 +4011,8 @@ DECLARE
 BEGIN
   -- handle embedded write tokens
   mypath := datalink.uri_get(link::jsonb->>'a','path');
-  m := regexp_matches(mypath,
-    '^(.*/)(([[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12})[,;_:@~])?(.*)$',
-    'i');
-  mypath := coalesce(m[1]||m[4],mypath);
-  t := m[3]::datalink.dl_token;
+  t := (datalink.dl_path_token(mypath)).token;
+  mypath := coalesce((datalink.dl_path_token(mypath)).dir||(datalink.dl_path_token(mypath)).name,mypath);
   mypath := regexp_replace(mypath,'^/dlfs/','/');
   if t is not null then
    -- an unused write token is valid until it expires, one in use
@@ -3932,16 +4071,13 @@ set search_path=pg_catalog,pg_temp;
 create or replace function dl_file_closed(file_path)
 returns file_path language plpgsql strict as $$
 declare
-  m text[];
+  t datalink.dl_token := (datalink.dl_path_token($1)).token;
   r record;
 begin
-  m := regexp_matches($1,
-    '^(.*/)(([[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12})[,;_:@~])?(.*)$',
-    'i');
-  if m[3] is null then return null; end if;
+  if t is null then return null; end if;
   update datalink.dl_new_files
      set ops = array_append(ops,'c')
-   where token = m[3]::datalink.dl_token and kind = 'f'
+   where token = t and kind = 'f'
      and not 'c' = any(ops)
   returning path into r;
   return r.path;
@@ -4030,10 +4166,10 @@ BEGIN
    where lf.path = $1 and lf.state in ('LINK','LINKED');
   return query
   with v as (
-    select dir||f as path, (regexp_match(f,'#([0-9a-f-]{36})$','i'))[1] as token
+    select dir||f as path, (datalink.dl_path_token(dir||f)).version::text as token
       from pg_ls_dir(dir) f
      where starts_with(dir||f, $1||'#')
-       and f ~* '#[0-9a-f-]{36}$'
+       and (datalink.dl_path_token(dir||f)).version is not null
   ), older as (
     select v.path, s.mtime
       from v, datalink.stat(v.path) s

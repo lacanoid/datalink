@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="300" viewBox="0 0 860 300" font-family="DejaVu Sans, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#444444"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#3f8a4f"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c0392b"/></marker>
+  </defs>
+  <style>
+    .t{font-size:14px;font-weight:bold}
+    .h{font-size:13.5px;font-weight:bold}
+    .s{font-size:12.5px;fill:#222}
+    .m{font-family:DejaVu Sans Mono, monospace;font-size:12px;fill:#222}
+    .n{font-size:11.5px;fill:#555;font-style:italic}
+  </style>
+  <rect width="860" height="300" fill="#fff"/>
+  <text x="20" y="30" class="t">Where errors come from</text>
+  <path d="M30 70 H830" stroke="#888" stroke-width="2" marker-end="url(#a)"/>
+  <text x="830" y="62" text-anchor="end" class="n">time</text>
+  <path d="M430 56 V280" stroke="#3b6ea8" stroke-width="2" stroke-dasharray="7 4"/>
+  <text x="430" y="50" text-anchor="middle" class="h" fill="#1d3f66">COMMIT</text>
+  <rect x="30" y="90" width="380" height="185" rx="8" fill="#dce8f5" stroke="#3b6ea8"/>
+  <text x="44" y="114" class="h" fill="#1d3f66">in SQL, before the commit</text>
+  <text x="44" y="138" class="s">the database checks what it can in advance:</text>
+  <text x="44" y="156" class="s">URL syntax, files exist, privileges, tokens …</text>
+  <rect x="44" y="170" width="350" height="44" rx="5" fill="#f8d7d3" stroke="#c0392b"/>
+  <text x="56" y="189" class="m" fill="#8e2a20">ERROR:  DATALINK EXCEPTION - …</text>
+  <text x="56" y="205" class="s" fill="#8e2a20">SQLSTATE HWxxx (see below)</text>
+  <text x="44" y="238" class="s">the transaction is rolled back:</text>
+  <text x="44" y="256" class="s">nothing happens to any file</text>
+  <rect x="450" y="90" width="380" height="185" rx="8" fill="#dff0e2" stroke="#3f8a4f"/>
+  <text x="464" y="114" class="h" fill="#245a30">in the datalinker, after the commit</text>
+  <text x="464" y="138" class="s">what only shows when the file is changed:</text>
+  <text x="464" y="156" class="s">a file replaced meanwhile, a symbolic link …</text>
+  <rect x="464" y="170" width="350" height="44" rx="5" fill="#f8d7d3" stroke="#c0392b"/>
+  <text x="476" y="189" class="m" fill="#8e2a20">linked_files: state ERROR, err</text>
+  <text x="476" y="205" class="m" fill="#8e2a20">log: ERROR:CODE:path</text>
+  <text x="464" y="238" class="s">the transaction stays committed;</text>
+  <text x="464" y="256" class="s">nobody is told: check datalink.linked_files</text>
+</svg>

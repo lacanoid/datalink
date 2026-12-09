@@ -110,10 +110,24 @@ WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
 HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/utf8.txt
+-- the values would be copied before the triggers exist, so they would not be linked
 create table sample_datalinks7 as 
 select * 
-  from sample_datalinks6;
+  from sample_datalinks6; -- error
+ERROR:  DATALINK EXCEPTION
+DETAIL:  CREATE TABLE AS cannot copy datalinks with INTEGRITY ALL into public.sample_datalinks7 (link)
+HINT:  create the table first, then use INSERT ... SELECT, or cast the column to datalink
+CONTEXT:  PL/pgSQL function datalink.dl_trigger_event() line 28 at RAISE
+select * into sample_datalinks7 from sample_datalinks6; -- error
+ERROR:  DATALINK EXCEPTION
+DETAIL:  SELECT INTO cannot copy datalinks with INTEGRITY ALL into public.sample_datalinks7 (link)
+HINT:  create the table first, then use INSERT ... SELECT, or cast the column to datalink
+CONTEXT:  PL/pgSQL function datalink.dl_trigger_event() line 28 at RAISE
+create table sample_datalinks7 as select * from sample_datalinks6 with no data; -- ok, empty
 NOTICE:  DATALINK DDL:TRIGGER on public.sample_datalinks7
+drop table sample_datalinks7;
+create table sample_datalinks7 as select link::datalink as link from sample_datalinks6; -- ok, no link control
+drop table sample_datalinks7;
 truncate sample_datalinks6;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
 insert into sample_datalinks6 (link) values (dlvalue('/var/www/datalink/installcheck/test1.txt'));
@@ -287,7 +301,20 @@ select dirpath,privilege_type,grantee from datalink.access;
  /var/www/datalink/ | DELETE         | dl_access_test
 (1 row)
 
-drop role dl_access_test;
+savepoint before_drop;
+drop role dl_access_test; -- error, still named in datalink.access
+ERROR:  role "dl_access_test" cannot be dropped because some objects depend on it
+DETAIL:  privileges for table dl_directory_roles
+rollback to savepoint before_drop;
+insert into datalink.access (dirpath,grantee,privilege_type) values ('/var/www/datalink/','PUBLIC','SELECT');
+drop owned by dl_access_test; -- removes it from datalink.access
+select dirpath,privilege_type,grantee from datalink.access;
+      dirpath       | privilege_type | grantee 
+--------------------+----------------+---------
+ /var/www/datalink/ | SELECT         | PUBLIC
+(1 row)
+
+drop role dl_access_test; -- ok
 rollback;
 insert into datalink.access (dirpath,grantee,privilege_type) values ('/var/www/datalink/','PUBLIC','KIKI');
 ERROR:  unrecognized privilege type: "KIKI"

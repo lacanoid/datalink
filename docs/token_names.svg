@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="250" viewBox="0 0 900 250" font-family="DejaVu Sans, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#444444"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#3f8a4f"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c0392b"/></marker>
+  </defs>
+  <style>
+    .t{font-size:14px;font-weight:bold}
+    .h{font-size:13.5px;font-weight:bold}
+    .s{font-size:12.5px;fill:#222}
+    .m{font-family:DejaVu Sans Mono, monospace;font-size:12px;fill:#222}
+    .n{font-size:11.5px;fill:#555;font-style:italic}
+  </style>
+  <rect width="900" height="250" fill="#fff"/>
+  <text x="20" y="30" class="t">Where tokens go in file names</text>
+  <g font-family="DejaVu Sans Mono, monospace" font-size="17">
+    <text x="40" y="82"><tspan fill="#7a5520">/dlfs</tspan><tspan fill="#222">/var/www/datalink/</tspan><tspan fill="#1d3f66" font-weight="bold">b6fd3d9b-45bb-400b-b2f5-fcd72c380434</tspan><tspan fill="#c0392b" font-weight="bold">~</tspan><tspan fill="#222">test1.txt</tspan></text>
+    <text x="40" y="182"><tspan fill="#222">/var/www/datalink/test1.txt</tspan><tspan fill="#c0392b" font-weight="bold">#</tspan><tspan fill="#245a30" font-weight="bold">b6fd3d9b-45bb-400b-b2f5-fcd72c380434</tspan></text>
+  </g>
+  <g stroke="#888" fill="none">
+    <path d="M41 90 v8 h49 v-8"/><path d="M93 90 v8 h181 v-8"/><path d="M277 90 v8 h364 v-8"/><path d="M643 90 v8 h9 v-8"/><path d="M655 90 v8 h89 v-8"/>
+    <path d="M41 190 v8 h274 v-8"/><path d="M328 190 v8 h364 v-8"/>
+  </g>
+  <text x="65" y="114" text-anchor="middle" class="n">file system</text>
+  <text x="183" y="114" text-anchor="middle" class="n">directory</text><text x="459" y="114" text-anchor="middle" class="s">a token: read or write access</text>
+  <text x="600" y="114" class="s">separator <tspan class="m">~</tspan> (or <tspan class="m">; , _ : @</tspan>), name</text>
+  <text x="40" y="134" class="n">a path to <tspan font-weight="bold">access</tspan> a file (DLURLPATH(), DLURLPATHWRITE()): the token goes before the name</text>
+  <text x="178" y="214" text-anchor="middle" class="s">the linked file</text>
+  <text x="510" y="214" text-anchor="middle" class="s">the token of a version</text>
+  <text x="40" y="236" class="n">a <tspan font-weight="bold">version</tspan> of a file on disk (a new copy, or a recovery copy): the token goes after the name</text>
+</svg>

@@ -18,6 +18,10 @@ The datalinker then replaces old files with new ones, which on unix is a fast at
 This is somewhat analogous to the way MVCC rows are created in postgres itself. This applies to functions
 `datalink.write()`, `datalink.write_text()`, `dlreplacecontent()` and `dlurlpathwrite()`.
 
+This is how an update of a file goes through:
+
+![How an update of a file goes through](update_flow.svg)
+
 The datalinker does not take part in the transaction itself (as in a two-phase commit):
 it applies the changes *after* the transaction has committed. So:
 
@@ -47,6 +51,8 @@ the linked file in one step, after the transaction which links it has committed.
   update*). This holds for `dlurlpathwrite()`, `DLNEWCOPY()`, `dlreplacecontent()` and
   `datalink.write_text(datalink, ...)`. Several writes of a file can be in progress: the first one
   to update the datalink wins.
+
+  ![WRITE ACCESS TOKEN: two writers](token_writers.svg)
 - WRITE ACCESS ADMIN allows any update. Here `dlurlpathwrite()` allows only one write of a file at
   a time (HW308), and refuses a datalink value read before the file was replaced (HW309).
 
@@ -77,6 +83,28 @@ If the datalinker is not running, `datalink.commit()` raises the exception
 If the datalinker stops while `datalink.commit()` waits for it, it raises the exception
 `DATALINK EXCEPTION - datalinker stopped` (SQLSTATE 57050). The changes are committed,
 and will be applied when the datalinker runs again.
+
+What waits for the datalinker
+-----------------------------
+
+The database is changed when the transaction commits: datalink values, `datalink.linked_files`,
+and what SQL allows (write tokens, privileges, HW errors) take effect at once. What is done to
+the files themselves takes effect only when the datalinker has done it, so use `datalink.commit()`
+where the following matter:
+
+| Change | Until the datalinker has done it |
+|---|---|
+| link with READ ACCESS DB | the file keeps its owner and mode; it is not yet readable for the web server group, nor unreadable for others |
+| link with WRITE ACCESS BLOCKED, TOKEN or ADMIN | the file is not yet immutable: it can still be changed or removed in the file system |
+| link with RECOVERY YES | there is no recovery copy (`file#token`) yet, and the archive command has not run |
+| new version (`write()`, `write_text()`, `dlreplacecontent()`, `DLNEWCOPY()`, putting back an earlier one) | the file still has the old content; state `LINK` |
+| unlink (update, delete, truncate, drop table) | the file keeps what linking did to it (immutable, owner and mode), and is not yet deleted with ON UNLINK DELETE; state `UNLINK`. Unlinking it again fails (HW000); linking it again works |
+| `modlco()` (`update datalink.columns`), changes of READ ACCESS, WRITE ACCESS FS to other or back, RECOVERY NO to YES, ON UNLINK to DELETE, INTEGRITY ALL to other or back | the files are relinked (or linked, unlinked) with the new options |
+| new files from `write()`, `write_text()` and such | they are owned by `postgres`; temporary files and those of an aborted transaction are not yet deleted, and permanent ones not yet given to their role (`owner_create`) |
+
+Other changes of link control options (WRITE ACCESS BLOCKED, TOKEN and ADMIN among themselves,
+RECOVERY YES to NO, ON UNLINK DELETE to RESTORE) concern only the database, and need no datalinker.
+Errors the datalinker finds afterwards are shown in the `err` column of `datalink.linked_files`.
 
 Transactions and files
 ----------------------

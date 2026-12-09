@@ -48,6 +48,8 @@ Read access can be further filtered with the use of [Datalink File Filter](dlff.
 The file system `/dlfs` (`pg_dlfuse`) gives access to such files by paths containing
 read access tokens, made with the `DLURLPATH` function, for any program.
 
+![Reading a file linked with READ ACCESS DB](read_access.svg)
+
 Also provided is a mod-perl handler for apache web server, which authenticates
 access for filenames containing read access tokens. This lets you make links to
 your files with the `DLURLCOMPLETE` function.

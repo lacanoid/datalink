@@ -3,6 +3,11 @@
 Errors
 ======
 
+Errors are raised in SQL before the commit where possible; some can only be found by the
+datalinker afterwards:
+
+![Where errors come from](error_sources.svg)
+
 Curl
 ----
 
@@ -55,9 +60,13 @@ General errors:
 - `Invalid link control options` - a combination of options which is not in
   `datalink.link_control_options`.
 - `Cannot change link control options; N non-null values present` - this change of link control
-  options needs an empty column. Set the options before storing data, or empty the column first.
+  options needs an empty column. Should not happen any more: all changes are now made with values.
 - `Temporary table ... cannot have a datalink column with INTEGRITY ALL` - files linked from a
   temporary table would stay linked when it is gone. Use a regular table.
+- `CREATE TABLE AS cannot copy datalinks with INTEGRITY ALL` (or `SELECT INTO`) - the values would
+  be copied before the datalink triggers exist, so the files would not be linked. Create the table
+  first and use `INSERT ... SELECT`, or cast the column to `datalink` (no link control).
+  `WITH NO DATA` works.
 - `unknown link state` - an internal error.
 
 ### HW000 DATALINK EXCEPTION - waiting for datalinker
@@ -72,8 +81,8 @@ You are using `dlurlpathwrite()` with a datalink of a file which is not linked.
 ### HW002 DATALINK EXCEPTION - external file already linked
 
 The file is already linked, from another row, table or column (DETAIL says which), or under another
-name (a hard link). A file can be linked only once. Also: a file which is waiting to be unlinked
-cannot be linked again with other link control options.
+name (a hard link). A file can be linked only once. A file which is waiting to be unlinked
+can be linked again, also with other link control options: it is then relinked.
 
 ### HW003 DATALINK EXCEPTION - referenced file does not exist
 
@@ -237,6 +246,7 @@ Files:
 - `NO FILE`, `NO STAT` - the file (or its new copy) does not exist.
 - `NO BACKUP` - the new copy or backup `file#token` to be put in place does not exist.
 - `BACKUP` - a backup copy could not be made.
+- `ARCHIVE` - the archive command failed, or the version to archive does not exist.
 - `COPY EXISTS` - the backup copy to be made exists already.
 - `REPLACE`, `RECOVER` - the new copy could not be put in place (RECOVERY NO and YES).
 - `NO RECOVERY` - recovery is disabled (`$opt_R`), the file was not replaced.

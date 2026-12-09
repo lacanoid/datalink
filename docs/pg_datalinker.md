@@ -93,7 +93,7 @@ The error is shown in the `err` column of `datalink.linked_files`.
 Files in state `UNLINK` are unlinked and deleted from table `datalink.dl_linked_files`.
 If `ON UNLINK` is `DELETE` then the files are also deleted from the file system.
 
-![Datalinker states](datalinker_states.png)
+![Datalinker states](datalinker_states.svg)
 
 Use `datalink.commit()` to wait for the datalinker to apply committed changes
 (see [Transactions](transactions.md)).
@@ -145,6 +145,7 @@ Options:
   A symbolic link, or a file with other hard links, is refused.
 - `-v` - verbose: also log each step (see Logging)
 - `-t` - trace: debugging output. Tokens are not masked in it!
+- `-a <command>` - archive command, instead of `archive_command` in `%config` (see Archive command)
 - `-d <dbname>`, `-h <host>`, `-p <port>`, `-U <user>` - connect to this database, instead of the
   service `pg_datalink`. One datalinker runs per database.
 
@@ -173,6 +174,25 @@ A file is never given to root (logged as `ROOT` with `-v`), nor to `postgres`. O
 still owned by `postgres` are given away. A file is given away once, at the end: once a file
 created from the database is linked, it is no longer the purge's business.
 
+Archive command
+---------------
+
+Backups (`path#token`) are kept next to the files, so a lost disk loses both. The archive command,
+if set, is run after a file with RECOVERY YES has been linked, to copy the new version elsewhere,
+like PostgreSQL's `archive_command`. It is split into words like a shell would (quotes work), but
+run without a shell, so no value substituted into it is ever interpreted. Placeholders:
+
+- `%p` the version (`path#token`), `%b` the file's path (without the token)
+- `%f`, `%r` the same, relative to the prefix, `%P` the prefix
+- `%d` the directory's name (`dirname` in `datalink.directory`, if any)
+- `%t` the token, `%x` the transaction id, `%o` the owner of the table, `%%` a `%`
+
+For example: `archive_command => "rsync -R '%P./%f' backup:/srv/datalink/"`.
+A version whose relative path begins with `-` is not archived. If the command fails (exit status
+not 0, or longer than 10 minutes), `ERROR:ARCHIVE` is logged and the error count goes up, but the
+file stays linked; it is not retried. `test/archive.sh` is a command which only logs its
+arguments, used by the `linker` test.
+
 Stopping
 --------
 
@@ -188,6 +208,7 @@ Each message is a line `WHAT:data`. Always logged are:
 - `LINK`, `RELINK`, `UNLINK` - with time, table owner, link control options and path
 - `RETRY` - a link interrupted earlier is done again
 - `BACKUP` - a backup copy is made
+- `ARCHIVE` - the archive command was run for a version
 - `PURGE` - how many files from postgres were purged (deleted) and kept, after each purge
 - `WARNING:...` and `ERROR:...` (see [Errors](errors.md#user-content-datalinker-errors))
 

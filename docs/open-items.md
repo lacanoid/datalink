@@ -46,7 +46,6 @@ Robustness
 - **Failed deletes.** The result of `unlink()` is logged, but the job or the
   purge row is removed anyway. Proposal: report the failure, keep the row
   (ERROR for jobs, retry for the purge), without `-D` keep the row as well.
-- **Socket-based wait for notifications** in the datalinker. Deferred.
 - **Dropping a role with directory privileges** (`datalink.access`) is not
   stopped, and leaves a numeric grantee in `dl_directory.diracl`. Later
   changes to `datalink.access` for that directory then fail with "role does
@@ -92,23 +91,13 @@ PgConf Asia 2019 talk) and other implementations:
   deletes no versions newer than that date (the oldest backup which may
   still be restored).
 - **Backups on the same file system.** Our backups are next to the files
-  (`path#token`), so a lost disk loses both. To do: an **archive command**,
-  a configurable external command which the datalinker runs to copy each
-  new version to a backup server, like PostgreSQL's `archive_command`.
-  Placeholders substituted on its command line, e.g.: `%p` the full path
-  of the version (`path#token`), `%b` the full path without the token,
-  `%f` the path of the version relative to its prefix, `%r` the relative
-  path without the token, `%P` the prefix, `%d` the directory's name
-  (`dirname` in `datalink.directory`, if any), `%t` the token, `%x` the
-  transaction id (`txid`), all from `dl_linked_files`, `%o` the owner of
-  the table holding the datalink (from `attrelid`), and `%%` a `%`. To
-  decide:
-  where it is configured (the datalinker's configuration, or
-  `diroptions` per directory), when it runs (when a version is made or
-  linked), what happens when it fails (retry, keep the version, ERROR),
-  and a matching restore command (for `pg_dlbackup` and recovery). Run it
-  without a shell, or quote the substituted values, as paths are chosen by
-  users.
+  (`path#token`), so a lost disk loses both. An **archive command**
+  (`archive_command` in the datalinker's `%config`, or `-a`) now copies
+  each new version of a file linked with RECOVERY YES elsewhere, see
+  [pg_datalinker](pg_datalinker.md#archive-command). Still
+  to do: retrying a failed archive (now only an ERROR is logged), a per
+  directory command (`diroptions`), and a matching restore command (for
+  `pg_dlbackup` and recovery).
 
 
 
@@ -119,22 +108,22 @@ Open bugs and bug-like items moved here from `ROADMAP.md`.
 
 Bugs:
 
-- **`create table as` / `select into`** load the data before the datalink
-  triggers exist, so those values are not linked. Forbid for link control > 0?
 - **DLPREVIOUSCOPY** with respect to the old token, `has_token` and read
   access; possibly broken for `has_token = 0`. Not checked.
-- **Link states.** What should UNLINK → LINK, and ERROR → ? do. Found by the
-  `linker` test: a file unlinked and committed, then linked into a column
-  with other link control options before the datalinker has unlinked it,
-  fails with "external file already linked" (detail "Cannot change link
-  control options in update"). It could become a relink with the new
-  options instead (the datalinker restores from `info`, then links), or at
-  least a clearer error with the hint `call datalink.commit()`.
+- **Link states.** What should ERROR → ? do. (UNLINK → LINK with other
+  link control options is now a relink.)
 - **`DLPREVIOUSCOPY(link)` of the current value** returns the current
   version, though the docs say "previous version" (`datalink.revision(link,-1)`
   gives the previous one).
-- **`write()` and `write_text()` create files with names like write paths**
-  (`<token>~name`): refuse such names?
+- **History of `datalink.revision(link,-1)`.** Versions are ordered by
+  when they were written, so going back twice swaps between two versions.
+  Stepping back through what was current needs a record of when each
+  version became current: not in `info` (space, many rows), perhaps a
+  separate table. To think about.
+- **`write_text()` is slow** (about 20 ms a file): `dl_file_new()` opens a
+  new dblink connection each time, to register the file in a transaction of
+  its own. A named connection kept for the session would be faster, but it
+  is opened as postgres, and any role in the session could use it by name.
 - **Not checked:** "/ is incorrectly escaped in subdirectories", "apache
   handler vs unicode urls", "critical states in whole setup (sometimes
   permissions don't get restored ok?)" (see Reconcile above).

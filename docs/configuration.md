@@ -5,6 +5,8 @@ Configuration Parameters
 
 A lot of things must be configured right for everything to work.
 
+![Who configures what](configuration_who.svg)
+
 Only one active datalink database and one active datalink file manager process on one host should be used.
 
 ### datalink database
@@ -24,6 +26,8 @@ The datalinker, `pg_dlfuse`, `dlcat` and the Apache module all connect to this s
 Database superuser `root` is needed to install `datalink` extension in the datalink database and run `pg_datalinker`.
 Database user `www-data` is needed for apache to connect to the datalink database.
 `pg_dlfuse` and `dlcat` connect as database user `postgres`.
+
+![From the host down to a column](configuration_layers.svg)
 
 ### prefixes
 A list of directories where linked files are allowed.
@@ -92,6 +96,12 @@ Currently supported directory privileges:
 
 See [Security](security.md).
 
+A role named in `datalink.directory` (as `dirowner`, grantee or grantor) cannot be dropped:
+it gets `SELECT` on the table `datalink.dl_directory_roles`, so `DROP ROLE` fails with
+`privileges for table dl_directory_roles`. Run `DROP OWNED BY role` in the datalink database
+first; this also removes the role from `datalink.directory` and `datalink.access`. Do not grant
+or revoke privileges on `datalink.dl_directory_roles` by hand.
+
 ### datalinker options
 
 These specify details on how [datalinker](pg_datalinker.md) should work.
@@ -106,6 +116,8 @@ They are set in `%config` at the top of the `pg_datalinker` program:
 - `owner_create`, `owner_unlink` - give files created from the database to the OS user of the
   role which created them, or of the table owner when they are unlinked
   (see [pg_datalinker](pg_datalinker.md#owners-of-files-created-from-the-database))
+- `archive_command` - command which copies each new version of a file with RECOVERY YES elsewhere,
+  empty by default (see [pg_datalinker](pg_datalinker.md#archive-command))
 
 Command line options are described in [pg_datalinker](pg_datalinker.md).
 

@@ -1,5 +1,17 @@
 Version 0.26
 ------------
+- `CREATE TABLE AS` and `SELECT INTO` are refused when they would copy datalinks with INTEGRITY ALL, which would not be linked
+- a role named in `datalink.directory` (owner, grantee or grantor) cannot be dropped; `DROP OWNED BY` removes it from there
+- a file unlinked and linked again before the datalinker got to it, into a column with other link control options (also in the same update), is relinked with the new options, instead of failing with "external file already linked"
+- `modlco()` (`update datalink.columns`) makes any change of link control options with values present: changes which concern the files (READ ACCESS, WRITE ACCESS FS to other or back, RECOVERY NO to YES, ON UNLINK to DELETE) relink them with the new options and all their checks (e.g. DELETE privilege); before, some were refused, and ON UNLINK DELETE had no effect. Other changes only update the database, as before
+- datalinker: a link whose options were changed meanwhile is retried with the new options
+- docs: what waits for the datalinker, in [Transactions](docs/transactions.md)
+- datalinker: a relink of the same version with other options does not take its recovery copy for a new version, nor archives it again
+- fix: `modlco()` failed with "type of parameter does not match" for a domain over datalink, after another datalink column was changed in the same session
+- datalinker: archive command (`archive_command`, `-a`) copies each new version of a file with RECOVERY YES elsewhere, with placeholders `%p %b %f %r %P %d %t %x %o`; `test/archive.sh` logs them for the `linker` test
+- `datalink.dl_path_token()`: the tokens in a path, used where paths with tokens were matched with regular expressions
+- `write()`, `write_text()` and such refuse file names like paths with a token (`TOKEN~name`)
+- datalinker waits for notifications on its connection's socket when idle, so `datalink.commit()` returns in milliseconds instead of a quarter of a second
 - putting an earlier version back in place (`datalink.revision(link,-1)`) needs RECOVERY YES, and works with WRITE ACCESS TOKEN (without a write token) as well as ADMIN; replacing a file does not need RECOVERY YES
 - `datalink.revisions()`: rev 0 is the current version (while linked), -1 the previous one...; new copies being written and other files are not listed. `datalink.revision()` raises an error for a revision which does not exist
 - test `linker` runs with a datalinker of its own (as root), and tests linking, unlinking, purging, versions and races

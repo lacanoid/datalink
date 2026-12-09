@@ -63,6 +63,8 @@ Writing works with paths made by `DLURLPATHWRITE()`, which contain a *write toke
 
     $ /usr/games/fortune > /dlfs/var/www/datalink/3841b151-332c-4933-aa8c-05c4a5e6cb4b~test1.txt
 
+![Writing a new version through /dlfs](dlff_write.svg)
+
 - What is written is the new copy of the file, not the linked file, which stays unchanged until
   the new copy is linked with `DLNEWCOPY()`.
 - A write token can be used to open the file for writing *once*. While it is open, the file can be

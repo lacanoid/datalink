@@ -2,7 +2,7 @@
 # pg_datalinker - SQL/MED datalinker daemon
 # version 0.26 by lacanoid@ljudmila.org
 
-our $version="0.26.1208";
+our $version="0.26.1209";
 our $lockid=0x41444154494c4b4e; # "DATALINK" as ASCII, held while working
 our $lockid2=$lockid+1;         # "DATALINO", held between rounds, see datalink.commit()
 
@@ -15,7 +15,9 @@ use Cwd qw(realpath);
 use File::Basename qw(dirname);
 use Fcntl qw(O_RDONLY O_WRONLY O_APPEND O_CREAT O_EXCL O_NOFOLLOW O_NONBLOCK S_IFMT S_IFREG S_IFDIR S_IFLNK);
 use Config;
-use Time::HiRes qw{usleep};
+use Time::HiRes qw{usleep time};
+use IO::Select;
+use Text::ParseWords qw(shellwords);
 our $json = JSON->new->allow_nonref;
 
 BEGIN { $ENV{LC_ALL} = "C"; }
@@ -25,7 +27,7 @@ BEGIN { $ENV{LC_ALL} = "C"; }
 our $opt_v = 0;  # verbose: also log each step (SYS, CHOWN, CHMOD, CHATTR, DELETE, KEEP...)
 our $opt_t = 0;  # trace debug
 our $opt_l;      # logfile
-our $opt_n = 20; # number of iterations in fast inner loop
+our $opt_n = 5;  # seconds to wait for a notification when idle
 our $opt_r = 10; # when fatal error wait this long then restarts
 our $opt_C = 0;  # only check configuration
 our $opt_D = 1;  # really delete linked files with ON UNLINK DELETE
@@ -47,13 +49,14 @@ our $opt_d;      # database name
 our $opt_h;      # database host
 our $opt_p;      # database port
 our $opt_U;      # database role
+our $opt_a;      # archive command, instead of the one in %config
 
 # for restarts by log_fatal(): getopt() removes the options from @ARGV,
 # and file operations change the current directory, see path_open()
 our @argv0 = @ARGV;
 our $self = realpath($0) // $0;
 
-getopt('ldhpU');
+getopt('ldhpUa');
 
 #---------------------------------------
 
@@ -70,8 +73,12 @@ our %config = (
     # Give files created from the database (owned by owner above) to the
     # OS user of the same name as a database role (never to root):
     owner_unlink => 1,   # on unlink, to the owner of the table with the datalink
-    owner_create => 1    # once committed, a permanent file to the role which created it
+    owner_create => 1,   # once committed, a permanent file to the role which created it
+    # run for each version kept (RECOVERY YES) once it is linked, to copy
+    # it elsewhere; see archive_file() for the placeholders. Not run if empty.
+    archive_command => ''
 );
+if(defined($opt_a)) { $config{archive_command} = $opt_a; }
 
 our $dbh;
 our $dbmeta = {};
@@ -231,7 +238,7 @@ sub main() {
         'job_new_done'=>$dbh->prepare(q{ delete from dl_new_files where path = $1 }),
         'job_relock'=>$dbh->prepare(q{
           select 1 from dl_linked_files
-           where path = $1 and state = 'LINK' and token = $2
+           where path = $1 and state = 'LINK' and token = $2 and lco = $3
              for update
         }),
 
@@ -273,7 +280,12 @@ sub main() {
                                  and lf.state in ('LINK','UNLINK') )
            order by txid for update of af
         }),
-        'purge_delete'=>$dbh->prepare(q{ delete from dl_new_files where path = $1 })
+        'purge_delete'=>$dbh->prepare(q{ delete from dl_new_files where path = $1 }),
+        # the name of the directory a file is in (datalink.directory)
+        'dirname'=>$dbh->prepare(q{
+          select dirname from dl_directory
+           where starts_with($1,dirpath::text) and dirname is not null
+           order by length(dirpath) desc limit 1 })
     );
 
     #---------------------------------------
@@ -320,6 +332,8 @@ sub main() {
                     my $ts=iso_timestamp();
                     my $u=$data->{relowner};
 		    my $ll = "$ts:$u:".$data->{lco}.":".$data->{cons};
+                    # the version is archived once, when its recovery copy is made
+                    my $archived = file_link_is_same_version($data) && file_has_backup($path,$data);
                     if($data->{state} eq 'LINK') {
                         if($info && file_link_is_retry($data)) {
                             # an earlier attempt was interrupted (see below):
@@ -343,8 +357,9 @@ sub main() {
                                 queryOrDie('job_set',$path,'LINK',$json->encode($pre),undef);
                                 $dbh->commit();
                                 # the row was unlocked by the commit: lock it again,
-                                # and leave it if it has changed meanwhile
-                                unless(queryOrDie('job_relock',$path,$data->{token}) > 0) {
+                                # and leave it if it has changed meanwhile (token or link control
+                                # options, e.g. modlco()): it is then retried with the new ones
+                                unless(queryOrDie('job_relock',$path,$data->{token},$data->{lco}) > 0) {
                                     $dbh->commit();
                                     next;
                                 }
@@ -357,6 +372,9 @@ sub main() {
                         unless($err) { queryOrDie('job_new_done',$path); }
 			$dbh->commit();
                         if($err) { queryOrDie('err++'); }
+                        elsif($data->{recovery} eq 'YES' && !$archived) {
+                            unless(archive_file($data)) { queryOrDie('err++'); }
+                        }
 			$dbh->commit();
                         next;
                     }
@@ -395,15 +413,20 @@ sub main() {
         if($sleepy) {
 	    $dbh->commit();
             log_debug('IDLE');
-            for(my $i=0;$i<$opt_n && !$stop;$i++) {
+            # wait on the connection's socket, so that a NOTIFY (e.g. from
+            # datalink.commit()) wakes us up at once; in short steps, so
+            # that a signal asking us to stop is seen soon as well
+            my $sel = IO::Select->new($dbh->{pg_socket});
+            my $until = time + $opt_n;
+            while($sleepy && !$stop) {
                 while(my $not = $dbh->pg_notifies) {
                     log_debug('NOTIFY',$not);
                     $sleepy = 0;
                 }
-                if(!$sleepy) { next; }
-                else {
-                    usleep(1000000 * 5.0/$opt_n);
-                } 
+                last unless $sleepy;
+                my $left = $until - time;
+                last if $left <= 0;
+                $sel->can_read($left < 0.5 ? $left : 0.5);
             }
         }
 
@@ -846,6 +869,15 @@ sub file_link_is_retry {
         && $info->{try} eq $opt->{token};
 }
 
+# is a RELINK job for the version which is linked now, with other link
+# control options (modlco(), or unlinked and linked into another column)?
+sub file_link_is_same_version {
+    my ($opt)=@_;
+    my $info = $opt->{info};
+    return ref($info) eq 'HASH' && !defined($info->{try}) && defined($info->{token})
+        && $opt->{token} && $info->{token} eq $opt->{token};
+}
+
 sub file_link {
     my ($path,$opt)=@_;
     $path =~ s|/+$||;
@@ -866,6 +898,9 @@ sub file_link {
     # a backup which did not exist before the first attempt was made by
     # us (RECOVERY YES), as a copy of the file: it is not a version to recover
     my $own_backup = file_link_is_retry($opt) && !$opt->{info}{bak};
+    # the same version linked with other options: a copy file#token is the
+    # recovery copy of the file as it is, made when it was linked before
+    $own_backup ||= file_link_is_same_version($opt);
 
     if(file_has_backup($path,$opt) && !$own_backup) { # has backup
         if(!$have || $opt->{recovery} eq 'YES' || 
@@ -1223,6 +1258,59 @@ sub file_observe {
     if(int($new_mtime)>int($old_mtime)) { return 1; }
     return 0;
 }
+########################################
+# archive command
+#
+# Run for each version kept (RECOVERY YES, the file path#token) once it is
+# linked, e.g. to copy it to a backup server. The command is split into
+# words like a shell would, but run without a shell: placeholders are
+# substituted in each word, so a path (chosen by users) is always one
+# argument, whatever it contains.
+#   %p  the version, path#token       %b  the path without the token
+#   %f  %p relative to its prefix     %r  %b relative to its prefix
+#   %P  the prefix                    %d  the name of its directory (if any)
+#   %t  the token                     %x  the transaction id
+#   %o  the owner of the table with the datalink
+#   %%  a %
+# Returns true if done (or there is nothing to do).
+sub archive_file {
+    my ($data)=@_;
+    my $cmd = $config{archive_command};
+    return 1 unless defined($cmd) && $cmd ne '';
+    my ($path,$token) = ($data->{path},$data->{token});
+    my $version = "$path#$token";
+    my $f = path_open($version);
+    unless($f && $f->{fh} && file_is_reg($f)) {
+        log_err_only('ARCHIVE',"No version '$version' to archive");
+        return 0;
+    }
+    my $prefix = path_valid_prefix($path);
+    my $rel = substr($path,length($prefix));
+    # a relative path beginning with '-' could be taken for an option
+    if($rel =~ /^-/) {
+        log_err_only('ARCHIVE',"Not archiving '$version': its relative path begins with '-'");
+        return 0;
+    }
+    queryOrDie('dirname',$path);
+    my ($dirname) = $q{dirname}->fetchrow_array; $q{dirname}->finish;
+    my %v = (p=>$version, b=>$path, f=>"$rel#$token", r=>$rel, P=>$prefix,
+             d=>$dirname//'', t=>$token, x=>$data->{txid}//'', o=>$data->{relowner}//'',
+             '%'=>'%');
+    my @cmd = shellwords($cmd);
+    s/%([pbfrPdtxo%])/$v{$1}/g for @cmd;
+    my $out = '';
+    my $ok = eval { run([@cmd], '<', \undef, '>&', \$out, IPC::Run::timeout(600)) };
+    if(length($out)) { print STDERR anon($out); print STDERR "\n" unless $out=~/\n$/; }
+    unless($ok) {
+        my $why = $@ ? "failed to execute: ".anon($@ =~ s/ at \S+ line \d+\.?\s*$//r)
+                     : ($? & 127) ? sprintf("died sig %d",$? & 127) : sprintf("exit %d",$? >> 8);
+        log_err_only('ARCHIVE',"Archive command failed for '$version': $why");
+        return 0;
+    }
+    log_msg('ARCHIVE',$version);
+    return 1;
+}
+
 ########################################
 # run sys commands
 
