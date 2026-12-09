@@ -122,8 +122,7 @@ If `has_token` > 0 (the default) then the function will try to establish token v
 4. generate a new token
 
 Restoring an earlier version of a file, kept with `RECOVERY YES` as `file#token`
-(see [`datalink.revision()`](#user-content-datalinkrevision-datalink---revision-integer----datalink) and
-[Recovery](recovery.md)). This needs a column with `RECOVERY YES` (without it, no versions are kept)
+(see [Recovery](recovery.md)). This needs a column with `RECOVERY YES` (without it, no versions are kept)
 and `WRITE ACCESS TOKEN` or `ADMIN`. No write token is needed: the version is named by its own token.
 Replacing a file with a new version (`DLNEWCOPY()`, `write_text()`) works without `RECOVERY YES`:
 
@@ -855,23 +854,6 @@ Symbolic links are not followed.
      typ | size |      to_timestamp
     -----+------+------------------------
      -   |   12 | 2026-12-07 21:50:00+00
-    (1 row)
-
-#### datalink.revision( datalink [ , revision integer ] ) → datalink
-Returns the datalink of an earlier version of a file, kept as `file#token` (see [Recovery](recovery.md)):
--1 the previous one (the default), -2 the one before and so on, ordered by the time they were written.
-If there is no such revision, this is an error (HW003).
-This lists the file's directory, which needs the privileges of `pg_ls_dir()`.
-
-Put the previous version back in place (this needs RECOVERY YES and WRITE ACCESS TOKEN or ADMIN,
-see `DLPREVIOUSCOPY()`):
-
-    mydb=> update my_table set link = datalink.revision(link,-1);
-
-    mydb=> select datalink.revision(link,-1) from my_table;
-                                                 revision
-    --------------------------------------------------------------------------------------------------
-     {"a": "file:/var/www/datalink/test1.txt", "b": "c3987bb6-c7bf-4c74-bac7-4d78f5599608", "k": "p"}
     (1 row)
 
 (In)compatibility functions
