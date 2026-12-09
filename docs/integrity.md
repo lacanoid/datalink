@@ -99,6 +99,8 @@ After values are stored, no further checks are done.
 
 One can also explicitly check for file existence with the `datalink.fileexists()` function.
 
+![What is checked when a datalink is stored](integrity_check.svg)
+
 Full referential integrity
 --------------------------
 

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="400" viewBox="0 0 900 400" font-family="DejaVu Sans, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#444444"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#3f8a4f"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c0392b"/></marker>
+  </defs>
+  <style>
+    .t{font-size:14px;font-weight:bold}
+    .h{font-size:13.5px;font-weight:bold}
+    .s{font-size:12.5px;fill:#222}
+    .m{font-family:DejaVu Sans Mono, monospace;font-size:12px;fill:#222}
+    .n{font-size:11.5px;fill:#555;font-style:italic}
+  </style>
+  <rect width="900" height="400" fill="#fff"/>
+  <text x="20" y="30" class="t">One datalink, and what the functions make of it</text>
+  <text x="20" y="50" class="n">a column with READ ACCESS DB and WRITE ACCESS ADMIN, e.g. datalink(72)</text>
+  <rect x="20" y="70" width="240" height="96" rx="8" fill="#dce8f5" stroke="#3b6ea8" stroke-width="1.4"/>
+  <text x="140" y="94" text-anchor="middle" class="h" fill="#1d3f66">the stored datalink</text>
+  <text x="34" y="120" class="s">address</text><text x="98" y="120" class="m">file:/var/www/</text>
+  <text x="98" y="136" class="m">datalink/test1.txt</text>
+  <text x="34" y="156" class="s">token</text><text x="98" y="156" class="m">b6fd3d9b-…</text>
+  <g>
+  <rect x="300" y="70" width="580" height="310" rx="8" fill="#ffffff" stroke="#bbbbbb"/>
+  <text x="316" y="96" class="h">URLs</text>
+  <text x="316" y="118" class="m">dlurlcompleteonly(link)</text><text x="520" y="118" class="m">file:/var/www/datalink/test1.txt</text>
+  <text x="316" y="140" class="m">dlurlcomplete(link)</text><text x="520" y="140" class="m">file:/var/www/datalink/<tspan fill="#1d3f66" font-weight="bold">RTOKEN~</tspan>test1.txt</text>
+  <text x="520" y="157" class="n">with dirurl: http://localhost/datalink/RTOKEN~test1.txt</text>
+  <text x="316" y="186" class="h">paths</text>
+  <text x="316" y="208" class="m">dlurlpathonly(link)</text><text x="520" y="208" class="m">/var/www/datalink/test1.txt</text>
+  <text x="316" y="230" class="m">dlurlpath(link)</text><text x="520" y="230" class="m">/dlfs/var/www/datalink/<tspan fill="#1d3f66" font-weight="bold">RTOKEN~</tspan>test1.txt</text>
+  <text x="316" y="252" class="m">dlurlpathwrite(link)</text><text x="520" y="252" class="m">/dlfs/var/www/datalink/<tspan fill="#245a30" font-weight="bold">WTOKEN~</tspan>test1.txt</text>
+  <text x="316" y="281" class="h">parts</text>
+  <text x="316" y="303" class="m">dlurlscheme(link)</text><text x="520" y="303" class="m">FILE</text>
+  <text x="316" y="325" class="m">dllinktype(link)</text><text x="520" y="325" class="m">FS</text>
+  <text x="316" y="355" class="n"><tspan fill="#1d3f66" font-weight="bold" font-style="normal">RTOKEN</tspan> a read token (READ ACCESS DB), <tspan fill="#245a30" font-weight="bold" font-style="normal">WTOKEN</tspan> a write token for a new copy</text>
+  <text x="316" y="371" class="n">(WRITE ACCESS ADMIN or TOKEN). The …only() functions never give a token.</text>
+  </g>
+  <path d="M260 118 C 280 118, 285 118, 298 118" stroke="#444" fill="none" marker-end="url(#a)"/>
+</svg>

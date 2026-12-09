@@ -61,6 +61,8 @@ When a datalink is linked, the datalinker does the following:
 
 3. If neither file exists, then it is an error. This is normally checked for in advance in the SQL environment.
 
+![RECOVERY YES: every linked version has a copy](recovery_versions.svg)
+
 With RECOVERY YES, `base_file` and its recovery copy are the same file (two hard links to it).
 While the file is linked with WRITE ACCESS BLOCKED, TOKEN or ADMIN, it is immutable, and so is the
 recovery copy. But once it is unlinked, a change to `base_file` also changes the recovery copy

@@ -3,6 +3,11 @@
 Errors
 ======
 
+Errors are raised in SQL before the commit where possible; some can only be found by the
+datalinker afterwards:
+
+![Where errors come from](error_sources.svg)
+
 Curl
 ----
 

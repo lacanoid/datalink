@@ -5,6 +5,8 @@ Configuration Parameters
 
 A lot of things must be configured right for everything to work.
 
+![What is configured where, and by whom](configuration.svg)
+
 Only one active datalink database and one active datalink file manager process on one host should be used.
 
 ### datalink database

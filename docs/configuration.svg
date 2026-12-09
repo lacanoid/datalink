@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="430" viewBox="0 0 900 430" font-family="DejaVu Sans, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#444444"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#3f8a4f"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c0392b"/></marker>
+  </defs>
+  <style>
+    .t{font-size:14px;font-weight:bold}
+    .h{font-size:13.5px;font-weight:bold}
+    .s{font-size:12.5px;fill:#222}
+    .m{font-family:DejaVu Sans Mono, monospace;font-size:12px;fill:#222}
+    .n{font-size:11.5px;fill:#555;font-style:italic}
+  </style>
+  <rect width="900" height="430" fill="#fff"/>
+  <text x="20" y="30" class="t">What is configured where, and by whom</text>
+  <!-- nesting -->
+  <rect x="20" y="50" width="540" height="360" rx="10" fill="#f6ead6" stroke="#b8894a" stroke-width="1.5"/>
+  <text x="36" y="74" class="h" fill="#7a5520">prefixes</text>
+  <text x="120" y="74" class="s">root, with <tspan class="m">dlfs add</tspan> → <tspan class="m">pg_datalinker.prefix</tspan></text>
+  <text x="36" y="94" class="n">where the datalinker may change files at all</text>
+  <rect x="44" y="110" width="492" height="282" rx="10" fill="#dce8f5" stroke="#3b6ea8" stroke-width="1.5"/>
+  <text x="60" y="134" class="h" fill="#1d3f66">directories</text>
+  <text x="160" y="134" class="s">DBA, in <tspan class="m">datalink.directory</tspan></text>
+  <text x="60" y="154" class="n">dirname (dlvalue('a.txt','www')), dirurl, link control options</text>
+  <rect x="68" y="170" width="444" height="204" rx="10" fill="#ffffff" stroke="#3b6ea8"/>
+  <text x="84" y="194" class="h" fill="#1d3f66">privileges</text>
+  <text x="170" y="194" class="s">DBA, in <tspan class="m">datalink.access</tspan></text>
+  <text x="84" y="220" class="m">SELECT</text><text x="190" y="220" class="s">read files</text>
+  <text x="84" y="240" class="m">CREATE</text><text x="190" y="240" class="s">create new files</text>
+  <text x="84" y="260" class="m">DELETE</text><text x="190" y="260" class="s">delete with ON UNLINK DELETE</text>
+  <text x="84" y="280" class="m">REFERENCES</text><text x="190" y="280" class="s">link with WRITE ACCESS BLOCKED …</text>
+  <path d="M84 296 h412" stroke="#ddd"/>
+  <g font-family="DejaVu Sans Mono, monospace" font-size="12">
+    <path d="M90 310 h50 l6 8 h80 v46 h-136 z" fill="#f6ead6" stroke="#b8894a"/>
+    <text x="100" y="336">a.txt</text><text x="100" y="354">a.txt#T1</text>
+    <path d="M260 310 h50 l6 8 h80 v46 h-136 z" fill="#f6ead6" stroke="#b8894a"/>
+    <text x="270" y="336">photo.jpg</text>
+  </g>
+  <text x="420" y="344" class="n">linked files</text>
+  <!-- right column -->
+  <rect x="590" y="50" width="290" height="120" rx="8" fill="#f4f4f4" stroke="#888"/>
+  <text x="606" y="74" class="h">service pg_datalink</text>
+  <text x="606" y="94" class="s">root, <tspan class="m">dlfs bind</tspan> → <tspan class="m">pg_service.conf</tspan></text>
+  <text x="606" y="118" class="s">the database which the datalinker,</text>
+  <text x="606" y="136" class="s">pg_dlfuse, dlcat and the Apache</text>
+  <text x="606" y="154" class="s">module connect to</text>
+  <rect x="590" y="185" width="290" height="100" rx="8" fill="#dff0e2" stroke="#3f8a4f"/>
+  <text x="606" y="209" class="h" fill="#245a30">datalinker options</text>
+  <text x="606" y="229" class="s"><tspan class="m">%config</tspan> in pg_datalinker, and</text>
+  <text x="606" y="247" class="s">command line options: owner, mode,</text>
+  <text x="606" y="265" class="s">archive command …</text>
+  <rect x="590" y="300" width="290" height="110" rx="8" fill="#dce8f5" stroke="#3b6ea8"/>
+  <text x="606" y="324" class="h" fill="#1d3f66">database parameters</text>
+  <text x="606" y="344" class="s"><tspan class="m">SET</tspan>, per role or database:</text>
+  <text x="606" y="364" class="m">datalink.relax</text>
+  <text x="606" y="382" class="m">datalink.restore</text>
+  <text x="606" y="400" class="m">datalink.max_read_size …</text>
+</svg>

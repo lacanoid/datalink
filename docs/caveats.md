@@ -24,6 +24,8 @@ This extension differs from the SQL standard in following:
   relink them: the datalinker restores each file as it was before it was linked, and links it again
   with the new options. The other changes only update the database
 
+![Where tokens go in file names](token_names.svg)
+
 ## Backup and disk space
 
 * a dump of the database does not contain the linked files; restore it with `pg_dlbackup`, or with

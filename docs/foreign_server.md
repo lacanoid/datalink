@@ -23,6 +23,8 @@ to be installed as well.
 
     (1 row)
 
+![Reading a file on a foreign server](foreign_server.svg)
+
 What works this way is what goes through `datalink.curl_get()`: reading files with it,
 checking that files exist (INTEGRITY SELECTIVE), and using such a file as the source of
 `dlreplacecontent()`. Other functions, such as `datalink.read_text()`, `datalink.stat()`
