@@ -93,7 +93,7 @@ The error is shown in the `err` column of `datalink.linked_files`.
 Files in state `UNLINK` are unlinked and deleted from table `datalink.dl_linked_files`.
 If `ON UNLINK` is `DELETE` then the files are also deleted from the file system.
 
-![Datalinker states](datalinker_states.png)
+![Datalinker states](datalinker_states.svg)
 
 Use `datalink.commit()` to wait for the datalinker to apply committed changes
 (see [Transactions](transactions.md)).

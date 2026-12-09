@@ -1,0 +1,33 @@
+digraph modlco {
+  // what modlco() (update datalink.columns) does with values in the column
+  graph [rankdir=TB fontname="DejaVu Sans" bgcolor=white pad=0.2 nodesep=0.35 ranksep=0.4]
+  node  [fontname="DejaVu Sans" fontsize=12 shape=box style="rounded,filled" fillcolor="#ffffff" penwidth=1.2]
+  edge  [fontname="DejaVu Sans" fontsize=11 color="#555555"]
+
+  start  [label="update datalink.columns\nset ... (modlco)" fillcolor="#eeeeee"]
+  values [label="values in\nthe column?" shape=diamond style=filled fillcolor="#dce8f5" color="#3b6ea8"]
+  integ  [label="INTEGRITY\nchanges?" shape=diamond style=filled fillcolor="#dce8f5" color="#3b6ea8"]
+  files  [label="does the change\nconcern the files?" shape=diamond style=filled fillcolor="#dce8f5" color="#3b6ea8"]
+
+  db     [label="only the database:\nupdate lco, at once" fillcolor="#dce8f5" color="#3b6ea8"]
+  relink [label="relink each file\n(checks as for linking;\ndatalinker after commit)" fillcolor="#dff0e2" color="#3f8a4f"]
+  unlink [label="unlink the files\n(restored, never deleted)" fillcolor="#dff0e2" color="#3f8a4f"]
+  link   [label="link the files\n(values need tokens)" fillcolor="#dff0e2" color="#3f8a4f"]
+  check  [label="check that files\nand web resources exist" fillcolor="#dce8f5" color="#3b6ea8"]
+
+  yes_files [shape=note fontsize=11 fillcolor="#fffbe6" color="#b8894a" label="READ ACCESS FS ↔ DB\lWRITE ACCESS FS ↔ BLOCKED, TOKEN, ADMIN\lRECOVERY NO → YES\lON UNLINK → DELETE\l"]
+  no_files  [shape=note fontsize=11 fillcolor="#fffbe6" color="#b8894a" label="WRITE ACCESS among BLOCKED, TOKEN, ADMIN\lRECOVERY YES → NO\lON UNLINK DELETE → RESTORE\l"]
+
+  start -> values
+  values -> db     [label=" no"]
+  values -> integ  [label=" yes"]
+  integ -> unlink  [label="ALL → less"]
+  integ -> link    [label="less → ALL"]
+  integ -> check   [label="NONE →\nSELECTIVE"]
+  integ -> files   [label="ALL, stays"]
+  files -> relink  [label=" yes"]
+  files -> db      [label=" no"]
+  relink -> yes_files [style=dotted arrowhead=none]
+  db -> no_files      [style=dotted arrowhead=none]
+  { rank=same; unlink; link; check; files }
+}

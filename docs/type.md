@@ -75,6 +75,10 @@ are listed in the `datalink.link_control_options` table:
      372 | FILE         | ALL       | DB          | ADMIN        | YES      | DELETE
     (17 rows)
 
+Each digit of `lco` stands for some of the options:
+
+![Link control options as a number](lco_code.svg)
+
 Value `lco` from the table can be used in `CREATE TABLE` statements with datalinks
 to set the control options at table creation time. One can specify control options as a type
 modifier for the `datalink` type:
@@ -120,6 +124,8 @@ Options can be changed also when the column has values. What happens depends on 
 | INTEGRITY ALL to SELECTIVE or NONE | the files are unlinked: restored as they were before they were linked, never deleted |
 | INTEGRITY NONE or SELECTIVE to ALL | the files are linked; each value must be a local file with a token (`DLPREVIOUSCOPY()` assigns them) |
 | INTEGRITY NONE to SELECTIVE | each file or web resource must exist |
+
+![What modlco() does with values in the column](modlco.svg)
 
 Relinking is for changes which concern the files themselves: their owner and mode (READ ACCESS),
 the immutable flag (WRITE ACCESS FS or not), a recovery copy (RECOVERY YES), or whether they are

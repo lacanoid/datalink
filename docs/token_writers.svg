@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="420" viewBox="0 0 820 420" font-family="DejaVu Sans, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#444"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c0392b"/></marker>
+  </defs>
+  <style>
+    .lh{font-size:14px;font-weight:bold;text-anchor:middle}
+    .m{font-family:DejaVu Sans Mono, monospace;font-size:12px;fill:#222}
+    .s{font-size:12.5px;fill:#222}
+    .n{font-size:11.5px;fill:#555;font-style:italic}
+  </style>
+  <rect width="820" height="420" fill="#fff"/>
+  <text x="410" y="26" text-anchor="middle" font-size="14" font-weight="bold">WRITE ACCESS TOKEN: no lost updates, the first writer wins</text>
+  <rect x="10" y="40" width="250" height="370" fill="#f4f4f4"/>
+  <rect x="285" y="40" width="250" height="370" fill="#dce8f5"/>
+  <rect x="560" y="40" width="250" height="370" fill="#f4f4f4"/>
+  <text x="135" y="62" class="lh">writer A</text>
+  <text x="410" y="62" class="lh" fill="#1d3f66">table t (datalink)</text>
+  <text x="685" y="62" class="lh">writer B</text>
+  <g stroke="#bbb" stroke-dasharray="2 4"><path d="M135 70V410M410 70V410M685 70V410"/></g>
+
+  <rect x="335" y="78" width="150" height="30" rx="4" fill="#fff" stroke="#3b6ea8"/>
+  <text x="410" y="98" text-anchor="middle" class="m">link: T1</text>
+
+  <path d="M335 128 H140" stroke="#444" marker-end="url(#a)"/>
+  <path d="M485 128 H680" stroke="#444" marker-end="url(#a)"/>
+  <text x="240" y="122" text-anchor="middle" class="s">read T1</text>
+  <text x="582" y="122" text-anchor="middle" class="s">read T1</text>
+
+  <rect x="25" y="145" width="220" height="44" rx="4" fill="#fff" stroke="#888"/>
+  <text x="35" y="163" class="m">write_text(link,'A')</text>
+  <text x="35" y="180" class="n">new copy #T2, made from T1</text>
+  <rect x="575" y="145" width="220" height="44" rx="4" fill="#fff" stroke="#888"/>
+  <text x="585" y="163" class="m">write_text(link,'B')</text>
+  <text x="585" y="180" class="n">new copy #T3, made from T1</text>
+
+  <path d="M140 220 H330" stroke="#444" marker-end="url(#a)"/>
+  <text x="140" y="212" class="m">update … T2  ✓</text>
+  <rect x="335" y="230" width="150" height="30" rx="4" fill="#fff" stroke="#3b6ea8"/>
+  <text x="410" y="250" text-anchor="middle" class="m">link: T2</text>
+
+  <path d="M680 290 H490" stroke="#c0392b" marker-end="url(#r)"/>
+  <text x="680" y="282" text-anchor="end" class="m" fill="#c0392b">update … T3</text>
+  <rect x="300" y="300" width="220" height="44" rx="4" fill="#f8d7d3" stroke="#c0392b"/>
+  <text x="410" y="318" text-anchor="middle" class="s" fill="#8e2a20">refused (HW004):</text>
+  <text x="410" y="335" text-anchor="middle" class="s" fill="#8e2a20">T3 was made from T1, not T2</text>
+  <text x="685" y="368" text-anchor="middle" class="n">B reads T2 and writes again;</text>
+  <text x="685" y="384" text-anchor="middle" class="n">its copy #T3 is purged</text>
+  <text x="135" y="368" text-anchor="middle" class="n">after commit the datalinker</text>
+  <text x="135" y="384" text-anchor="middle" class="n">puts #T2 in place</text>
+</svg>

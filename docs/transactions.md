@@ -29,6 +29,10 @@ it applies the changes *after* the transaction has committed. So:
   (see below) to wait for the datalinker.
 - if the datalinker is not running, the changes are applied when it runs again.
 
+This is how an update of a file goes through:
+
+![How an update of a file goes through](update_flow.svg)
+
 Concurrency
 -----------
 
@@ -47,6 +51,8 @@ the linked file in one step, after the transaction which links it has committed.
   update*). This holds for `dlurlpathwrite()`, `DLNEWCOPY()`, `dlreplacecontent()` and
   `datalink.write_text(datalink, ...)`. Several writes of a file can be in progress: the first one
   to update the datalink wins.
+
+  ![WRITE ACCESS TOKEN: two writers](token_writers.svg)
 - WRITE ACCESS ADMIN allows any update. Here `dlurlpathwrite()` allows only one write of a file at
   a time (HW308), and refuses a datalink value read before the file was replaced (HW309).
 
