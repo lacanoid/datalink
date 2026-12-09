@@ -55,29 +55,26 @@ Now one can proceed to insert some datalinks.
     mydb=> insert into my_table values (dlvalue('http://www.ljudmila.org/foo'));
     INSERT 0 1
     
-Datalinks are checked via [CURL](https://curl.se/) with HEAD request as they are inserted or updated.
+Web datalinks are checked via [CURL](https://curl.se/) with HEAD request as they are inserted or updated.
 Note that CURL [supports a wide range of protocols](https://curl.se/docs/comparison-table.html).
-If CURL request fails, exception is raised and transaction is aborted.
+If the check fails, an exception is raised and the transaction is aborted.
 
     mydb=> insert into my_table values (dlvalue('http://www.ljudmila2.org'));
-    ERROR:  datalink exception - referenced file does not exist
-    DETAIL:  curl error 6 - Couldn't resolve host name
-    HINT:  make sure referenced file actually exists
-    
-    mydb=> insert into my_table values (dlvalue('https://www.ljudmila.org'));
-    ERROR:  datalink exception - referenced file does not exist    
-    DETAIL:  curl error 60 - Peer certificate cannot be authenticated with given CA certificates
-    HINT:  make sure referenced file actually exists
+    ERROR:  DATALINK EXCEPTION - referenced file does not exist
+    URL:  http://www.ljudmila2.org
+    DETAIL:  CURL error 6 - Couldn't resolve host name
+    HINT:  make sure URL is correct and referenced file actually exists
 
-Note that this works equally well for local files.
+Note that this works equally well for local files, which are checked in the file system.
 
     mydb=> insert into my_table values (dlvalue('/etc/issue'));
     INSERT 0 1
 
     mydb=> insert into my_table values (dlvalue('/etc/issue2'));
-    ERROR:  datalink exception - referenced file does not exist
-    DETAIL:  curl error 37 - Couldn't read a file:// file
-    HINT:  make sure referenced file actually exists
+    ERROR:  DATALINK EXCEPTION - referenced file does not exist
+    URL:  file:/etc/issue2
+    DETAIL:  file does not exist or is not accessible
+    HINT:  make sure URL is correct and referenced file actually exists
 
     mydb=> table my_table;
                            link                        
@@ -108,8 +105,11 @@ Full referential integrity provides a base for tighter coupling of files and SQL
 It can optionally prevent files from being changed, renamed or deleted, even by root.
 It works only with local files with datalinks with URL scheme `file`.
 
-To enable full referential integrity set integrity to `ALL` for this column.
+To enable full referential integrity set integrity to `ALL` for this column. The web URLs
+stored above cannot be linked, so they are deleted first:
 
+    mydb=# delete from my_table;
+    DELETE 4
     mydb=# update datalink.columns set integrity='ALL' where table_name='my_table';
     UPDATE 1
     mydb=# select * from datalink.columns where table_name='my_table';
@@ -134,16 +134,17 @@ These are configured externally to postgres, using the `dlfs add` and `dlfs del`
 When installed, prefix `/var/www/datalink/` is created.
 
     mydb=# insert into my_table values (dlvalue('http://www.ljudmila.org'));
-    ERROR:  INTEGRITY ALL can only be used with file URLs
-    DETAIL:  http://www.ljudmila.org
+    ERROR:  DATALINK EXCEPTION - invalid datalink construction
+    DETAIL:  INTEGRITY ALL can only be used with file URLs
     HINT:  make sure you are using a file: URL scheme
 
     mydb=# insert into my_table values (dlvalue('/etc/issue'));
-    ERROR:  datalink exception - invalid datalink value
-    DETAIL:  unknown path prefix for /etc/issue
-    HINT:  run "pg_datalinker add" to add prefixes
+    ERROR:  DATALINK EXCEPTION - referenced file not valid
+    DETAIL:  unknown path prefix for "/etc/issue"
+    HINT:  run "dlfs add" to add prefixes
 
     mydb=# insert into my_table values (dlvalue('/var/www/datalink/test1.txt'));
+    NOTICE:  DATALINK LINK:/var/www/datalink/test1.txt
     INSERT 0 1
 
 Datalinks are assigned unique tokens as they are stored.
@@ -154,12 +155,13 @@ Datalinks are assigned unique tokens as they are stored.
      {"a": "file:/var/www/datalink/test1.txt", "b": "e56b96cb-6e15-4ed5-83cd-611e06877826"}
     (1 row)
     
-A user can see all of his currently linked files in `datalink.linked_files` view.
+Users can see the files linked from their tables in the `datalink.linked_files` view.
+State `LINK` changes to `LINKED` once the datalinker has done its part.
 
     mydb=# select * from datalink.linked_files ;
-                path             | state | read | write | recovery | on_unlink | regclass | attname | owner | err 
-    -----------------------------+-------+------+-------+----------+-----------+----------+---------+-------+-----
-     /var/www/datalink/test1.txt | LINK  | FS   | FS    | NO       | NONE      | my_table | link    | ziga  | 
+                path             |  owner   | state | read_access | write_access | recovery | on_unlink | regclass | attname | err 
+    -----------------------------+----------+-------+-------------+--------------+----------+-----------+----------+---------+-----
+     /var/www/datalink/test1.txt | postgres | LINK  | FS          | FS           | NO       | NONE      | my_table | link    | 
     (1 row)
 
 Full referential integrity is meant to be supported by [pg_datalinker](pg_datalinker.md), a separate process coupled with postgres

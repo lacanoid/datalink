@@ -178,7 +178,7 @@ Linked files are tracked in table `datalink.dl_linked_files`
 
 Linked files are unique, each file can only be linked once.
 
-Files must be located in predefined directories from `datalink.directory`.
+Files must be below a prefix (see [Configuration](configuration.md#prefixes)).
 
 Files can still be modified based of the file system permissions.
 
@@ -198,11 +198,12 @@ Pro: Provides better referential integrity because files don't suddenly disappea
 
 File is made to be "owned by the database", access control to file contents is to be controlled by the database environment.
 
-File owner is changed to `postgresql`. This makes file readable PostgreSQL server process and thus database superuser.
+File owner is changed to `postgres`. This makes the file readable by the PostgreSQL server process, and thus by database superusers.
 
-File group is changed to `www-data`. This makes file readable by Apache server and `dlcat` command.
+File group is changed to `www-data`. This makes the file readable by the Apache server and `dlcat`.
 
-Read permissions on the file are set for owner and group. other permissions are removed, so that normal users can'r read the file anymore.
+Read permissions on the file are set for owner and group, other permissions are removed, so that normal users can't read the file anymore.
+(Owner, group and mode are datalinker options, see [Configuration](configuration.md#datalinker-options).)
 
 Note that this requires at least WRITE ACCESS BLOCKED option, so file will not be writable anyway.
 
@@ -246,7 +247,7 @@ Delete the file from the filesystem after it is unlinked.
 
 Note that this requires at least READ ACCESS DB (and thus also at least WRITE ACCESS BLOCKED) option.
 
-This requires `DELETE` directory privilege in `datalink.access` for current user, even if superuser
+This requires the `DELETE` directory privilege in `datalink.access` for the table owner, even if superuser.
 
 Pro: Provides better referential integrity (like ON DELETE CASCADE)
 

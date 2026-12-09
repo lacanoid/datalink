@@ -16,14 +16,14 @@ several programs with different privileges, which all have to be set up with car
 Database roles
 --------------
 
-Database superusers have more privileges than normal users. They can call some functions such as `datalink.curl_get()`.
+Database superusers have more privileges than normal users. They can call some functions such as `datalink.curl_get()` (as can the role `datalink_web`, see below).
 Also, they bypass some permission checks done for normal users.
 
 Normal users can read existing files if they have `SELECT` privilege on directory or the datalink is linked with `READ ACCESS DB` option.
 
 Normal users can create new files if they have `CREATE` privilege on directory.
 
-All users, even superusers require `DELETE` privilege on appropriate directory to be able to delete files with `ON UNLINK DELETE` option.
+Linking files with the `ON UNLINK DELETE` option requires `DELETE` privilege on the directory for the *owner* of the table, even if the owner is a superuser.
 
 Linking a file with `WRITE ACCESS BLOCKED`, `TOKEN` or `ADMIN` makes the datalinker change the file
 (owner, permissions, immutable flag, new versions). This requires `REFERENCES` privilege on the
@@ -117,7 +117,8 @@ File access with tokens
 The [Datalink File Filter](dlff.md) programs authorize each access with `datalink.dl_authorize()`:
 
 - `pg_dlfuse` (the file system mounted on `/dlfs`) is started by root and runs as `postgres`. A file can only be opened
-  with a valid token in its name; directories can be listed without one, to be able to reach the files.
+  with a valid token in its name; directories can be reached without one, to be able to reach the
+  files, but they cannot be listed.
   It does not follow symbolic links, shows only regular files and directories, and only writes files
   which have no other hard links.
 - `dlcat` is installed setuid and setgid `postgres`, so that it can read READ ACCESS DB files

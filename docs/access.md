@@ -8,7 +8,8 @@ This option does not require a datalinker.
 
 When `write_access` is `BLOCKED` then file is changed to 'immutable' state. 
 It can't be renamed, modified or deleted neither by a normal user nor superuser.
-Datalink column cannot be updated, but it can be set to null to unlink the file.
+The file cannot be replaced with a new version (HW006), but the datalink can be set to
+another file, or to null to unlink the file.
 
 When `write_access` is `TOKEN` then file is changed to 'immutable' state.
 Datalink column can be updated when appropriate write token is present. 
@@ -26,9 +27,9 @@ Original file will be replaced with the new version by the datalinker when the
 update transaction commits. If the transaction is aborted, the file will not be replaced.
 
 When `write_access` is `ADMIN` then file is changed to 'immutable' state.
-Datalink column can always be updated.
+A new version can replace the file without a write token:
 
-    mydb=# UPDATE my_table SET link=DLVALUE('file:/var/www/datalink/test2.txt');
+    mydb=# UPDATE my_table SET link=datalink.write_text(link, 'Newer content');
 
 Read access
 -----------  
