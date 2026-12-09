@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="300" viewBox="0 0 820 300" font-family="DejaVu Sans, Arial, sans-serif"><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#444"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#3f8a4f"/></marker><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#3b6ea8"/></marker></defs><rect width="100%" height="100%" fill="white"/><text x="410" y="26" font-size="16" text-anchor="middle" fill="#222" font-weight="bold">Who configures what</text>
+<rect x="20" y="44" width="250" height="236" rx="8" fill="#f6ead6" stroke="#b8894a" stroke-width="1.5"/>
+<text x="145" y="68" font-size="15" text-anchor="middle" fill="#b8894a" font-weight="bold">root</text>
+<text x="145" y="86" font-size="11" text-anchor="middle" fill="#555" font-style="italic">system administrator</text>
+<rect x="32" y="104" width="226" height="48" rx="6" fill="white" stroke="#b8894a" stroke-width="1"/>
+<text x="42" y="124" font-size="12" text-anchor="start" fill="#222" font-family="DejaVu Sans Mono, monospace">pg_service.conf</text>
+<text x="42" y="142" font-size="11.5" text-anchor="start" fill="#444">service pg_datalink: the database</text>
+<rect x="32" y="162" width="226" height="48" rx="6" fill="white" stroke="#b8894a" stroke-width="1"/>
+<text x="42" y="182" font-size="12" text-anchor="start" fill="#222" font-family="DejaVu Sans Mono, monospace">pg_datalinker.prefix</text>
+<text x="42" y="200" font-size="11.5" text-anchor="start" fill="#444">where files may be changed</text>
+<rect x="32" y="220" width="226" height="48" rx="6" fill="white" stroke="#b8894a" stroke-width="1"/>
+<text x="42" y="240" font-size="12" text-anchor="start" fill="#222" font-family="DejaVu Sans Mono, monospace">pg_datalinker</text>
+<text x="42" y="258" font-size="11.5" text-anchor="start" fill="#444">datalinker options</text>
+<rect x="285" y="44" width="250" height="236" rx="8" fill="#dce8f5" stroke="#3b6ea8" stroke-width="1.5"/>
+<text x="410" y="68" font-size="15" text-anchor="middle" fill="#3b6ea8" font-weight="bold">DBA</text>
+<text x="410" y="86" font-size="11" text-anchor="middle" fill="#555" font-style="italic">database administrator</text>
+<rect x="297" y="104" width="226" height="48" rx="6" fill="white" stroke="#3b6ea8" stroke-width="1"/>
+<text x="307" y="124" font-size="12" text-anchor="start" fill="#222" font-family="DejaVu Sans Mono, monospace">datalink.directory</text>
+<text x="307" y="142" font-size="11.5" text-anchor="start" fill="#444">directory names, URLs, defaults</text>
+<rect x="297" y="162" width="226" height="48" rx="6" fill="white" stroke="#3b6ea8" stroke-width="1"/>
+<text x="307" y="182" font-size="12" text-anchor="start" fill="#222" font-family="DejaVu Sans Mono, monospace">datalink.access</text>
+<text x="307" y="200" font-size="11.5" text-anchor="start" fill="#444">who may read, create, link</text>
+<rect x="297" y="220" width="226" height="48" rx="6" fill="white" stroke="#3b6ea8" stroke-width="1"/>
+<text x="307" y="240" font-size="12" text-anchor="start" fill="#222" font-family="DejaVu Sans Mono, monospace">postgresql.conf</text>
+<text x="307" y="258" font-size="11.5" text-anchor="start" fill="#444">datalink.* parameters</text>
+<rect x="550" y="44" width="250" height="236" rx="8" fill="#dce8f5" stroke="#3b6ea8" stroke-width="1.5"/>
+<text x="675" y="68" font-size="15" text-anchor="middle" fill="#3b6ea8" font-weight="bold">table owner</text>
+<rect x="562" y="104" width="226" height="48" rx="6" fill="white" stroke="#3b6ea8" stroke-width="1"/>
+<text x="572" y="124" font-size="12" text-anchor="start" fill="#222" font-family="DejaVu Sans Mono, monospace">CREATE TABLE … datalink(…)</text>
+<text x="572" y="142" font-size="11.5" text-anchor="start" fill="#444">link control options of a column</text>
+<rect x="562" y="162" width="226" height="48" rx="6" fill="white" stroke="#3b6ea8" stroke-width="1"/>
+<text x="572" y="182" font-size="12" text-anchor="start" fill="#222" font-family="DejaVu Sans Mono, monospace">UPDATE datalink.columns</text>
+<text x="572" y="200" font-size="11.5" text-anchor="start" fill="#444">change them later</text>
+<rect x="562" y="220" width="226" height="48" rx="6" fill="white" stroke="#3b6ea8" stroke-width="1"/>
+<text x="572" y="240" font-size="12" text-anchor="start" fill="#222" font-family="DejaVu Sans Mono, monospace">SET datalink.…</text>
+<text x="572" y="258" font-size="11.5" text-anchor="start" fill="#444">parameters for a session</text></svg>

@@ -5,6 +5,8 @@ Configuration Parameters
 
 A lot of things must be configured right for everything to work.
 
+![Who configures what](configuration_who.svg)
+
 Only one active datalink database and one active datalink file manager process on one host should be used.
 
 ### datalink database
@@ -24,6 +26,8 @@ The datalinker, `pg_dlfuse`, `dlcat` and the Apache module all connect to this s
 Database superuser `root` is needed to install `datalink` extension in the datalink database and run `pg_datalinker`.
 Database user `www-data` is needed for apache to connect to the datalink database.
 `pg_dlfuse` and `dlcat` connect as database user `postgres`.
+
+![From the host down to a column](configuration_layers.svg)
 
 ### prefixes
 A list of directories where linked files are allowed.
