@@ -116,8 +116,8 @@ owner of the table, also for superusers (see [Security](security.md)).
 ### HW006 DATALINK EXCEPTION - invalid write permission for update
 
 - the column has WRITE ACCESS BLOCKED. Use WRITE ACCESS ADMIN or TOKEN to replace files.
-- an earlier version is to be put back in place (`DLPREVIOUSCOPY()` of a version from
-  `datalink.revisions()`), and the column does not have RECOVERY YES, so no versions are kept.
+- an earlier version is to be put back in place (`DLPREVIOUSCOPY()` of a version,
+  `datalink.revision()`), and the column does not have RECOVERY YES, so no versions are kept.
 
 ### HW007 DATALINK EXCEPTION - referenced file not valid
 
