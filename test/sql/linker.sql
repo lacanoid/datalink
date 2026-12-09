@@ -345,4 +345,5 @@ select * from nf;
 select links > 0 as links, unlinks > 0 as unlinks from datalink.status;
 \! sh test/linker.sh stop
 \! sh test/linker.sh errors
+\! sh test/linker.sh archive
 \! sh test/linker.sh clean

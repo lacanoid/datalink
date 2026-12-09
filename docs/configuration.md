@@ -106,6 +106,8 @@ They are set in `%config` at the top of the `pg_datalinker` program:
 - `owner_create`, `owner_unlink` - give files created from the database to the OS user of the
   role which created them, or of the table owner when they are unlinked
   (see [pg_datalinker](pg_datalinker.md#owners-of-files-created-from-the-database))
+- `archive_command` - command which copies each new version of a file with RECOVERY YES elsewhere,
+  empty by default (see [pg_datalinker](pg_datalinker.md#archive-command))
 
 Command line options are described in [pg_datalinker](pg_datalinker.md).
 

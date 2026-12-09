@@ -1,5 +1,6 @@
 Version 0.26
 ------------
+- datalinker: archive command (`archive_command`, `-a`) copies each new version of a file with RECOVERY YES elsewhere, with placeholders `%p %b %f %r %P %d %t %x %o`; `test/archive.sh` logs them for the `linker` test
 - `datalink.dl_path_token()`: the tokens in a path, used where paths with tokens were matched with regular expressions
 - `write()`, `write_text()` and such refuse file names like paths with a token (`TOKEN~name`)
 - datalinker waits for notifications on its connection's socket when idle, so `datalink.commit()` returns in milliseconds instead of a quarter of a second

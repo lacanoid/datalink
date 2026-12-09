@@ -91,23 +91,13 @@ PgConf Asia 2019 talk) and other implementations:
   deletes no versions newer than that date (the oldest backup which may
   still be restored).
 - **Backups on the same file system.** Our backups are next to the files
-  (`path#token`), so a lost disk loses both. To do: an **archive command**,
-  a configurable external command which the datalinker runs to copy each
-  new version to a backup server, like PostgreSQL's `archive_command`.
-  Placeholders substituted on its command line, e.g.: `%p` the full path
-  of the version (`path#token`), `%b` the full path without the token,
-  `%f` the path of the version relative to its prefix, `%r` the relative
-  path without the token, `%P` the prefix, `%d` the directory's name
-  (`dirname` in `datalink.directory`, if any), `%t` the token, `%x` the
-  transaction id (`txid`), all from `dl_linked_files`, `%o` the owner of
-  the table holding the datalink (from `attrelid`), and `%%` a `%`. To
-  decide:
-  where it is configured (the datalinker's configuration, or
-  `diroptions` per directory), when it runs (when a version is made or
-  linked), what happens when it fails (retry, keep the version, ERROR),
-  and a matching restore command (for `pg_dlbackup` and recovery). Run it
-  without a shell, or quote the substituted values, as paths are chosen by
-  users.
+  (`path#token`), so a lost disk loses both. An **archive command**
+  (`archive_command` in the datalinker's `%config`, or `-a`) now copies
+  each new version of a file linked with RECOVERY YES elsewhere, see
+  [pg_datalinker](pg_datalinker.md#archive-command). Still
+  to do: retrying a failed archive (now only an ERROR is logged), a per
+  directory command (`diroptions`), and a matching restore command (for
+  `pg_dlbackup` and recovery).
 
 
 

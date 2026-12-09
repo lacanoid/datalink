@@ -777,4 +777,14 @@ select links > 0 as links, unlinks > 0 as unlinks from datalink.status;
 
 \! sh test/linker.sh stop
 \! sh test/linker.sh errors
+\! sh test/linker.sh archive
+/var/www/datalink/installcheck/lk-5.txt#xxxx|/var/www/datalink/installcheck/lk-5.txt|installcheck/lk-5.txt#xxxx|installcheck/lk-5.txt|/var/www/datalink/|www|xxxx|txid|root|%
+/var/www/datalink/installcheck/lk-5.txt#xxxx|/var/www/datalink/installcheck/lk-5.txt|installcheck/lk-5.txt#xxxx|installcheck/lk-5.txt|/var/www/datalink/|www|xxxx|txid|root|%
+/var/www/datalink/installcheck/lk-5.txt#xxxx|/var/www/datalink/installcheck/lk-5.txt|installcheck/lk-5.txt#xxxx|installcheck/lk-5.txt|/var/www/datalink/|www|xxxx|txid|root|%
+/var/www/datalink/installcheck/lk-5.txt#xxxx|/var/www/datalink/installcheck/lk-5.txt|installcheck/lk-5.txt#xxxx|installcheck/lk-5.txt|/var/www/datalink/|www|xxxx|txid|root|%
+/var/www/datalink/installcheck/lk-5b.txt#xxxx|/var/www/datalink/installcheck/lk-5b.txt|installcheck/lk-5b.txt#xxxx|installcheck/lk-5b.txt|/var/www/datalink/|www|xxxx|txid|root|%
+/var/www/datalink/installcheck/lk-5b.txt#xxxx|/var/www/datalink/installcheck/lk-5b.txt|installcheck/lk-5b.txt#xxxx|installcheck/lk-5b.txt|/var/www/datalink/|www|xxxx|txid|root|%
+/var/www/datalink/installcheck/lk-5b.txt#xxxx|/var/www/datalink/installcheck/lk-5b.txt|installcheck/lk-5b.txt#xxxx|installcheck/lk-5b.txt|/var/www/datalink/|www|xxxx|txid|root|%
+/var/www/datalink/installcheck/lk-6.txt#xxxx|/var/www/datalink/installcheck/lk-6.txt|installcheck/lk-6.txt#xxxx|installcheck/lk-6.txt|/var/www/datalink/|www|xxxx|txid|root|%
+/var/www/datalink/installcheck/lk-6.txt#xxxx|/var/www/datalink/installcheck/lk-6.txt|installcheck/lk-6.txt#xxxx|installcheck/lk-6.txt|/var/www/datalink/|www|xxxx|txid|root|%
 \! sh test/linker.sh clean

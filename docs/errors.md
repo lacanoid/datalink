@@ -237,6 +237,7 @@ Files:
 - `NO FILE`, `NO STAT` - the file (or its new copy) does not exist.
 - `NO BACKUP` - the new copy or backup `file#token` to be put in place does not exist.
 - `BACKUP` - a backup copy could not be made.
+- `ARCHIVE` - the archive command failed, or the version to archive does not exist.
 - `COPY EXISTS` - the backup copy to be made exists already.
 - `REPLACE`, `RECOVER` - the new copy could not be put in place (RECOVERY NO and YES).
 - `NO RECOVERY` - recovery is disabled (`$opt_R`), the file was not replaced.
