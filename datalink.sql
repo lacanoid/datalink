@@ -46,6 +46,20 @@ ALTER  DOMAIN file_path ADD CONSTRAINT file_path_noserver
        CHECK(not value like '%//%');
 /* ADD ADDITIONAL CONSTRAINTS FOR FILENAMES HERE */
 
+-- The tokens in a path (or a file: URL): a token before the file name,
+-- separated by one of ,;_:@~ (read and write paths, e.g. dir/TOKEN~name),
+-- and a version token after it (dir/name#TOKEN). dir ends with a slash,
+-- name is the rest (with a version token, if any). All null if there is
+-- no slash in the path.
+CREATE FUNCTION dl_path_token(text,
+  OUT dir text, OUT token dl_token, OUT name text, OUT version dl_token)
+LANGUAGE sql IMMUTABLE STRICT AS $$
+select m[1], m[3]::datalink.dl_token, m[4],
+       (regexp_match(m[4],'#([[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12})$','i'))[1]::datalink.dl_token
+  from (select regexp_match($1,'^(.*/)(([[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12})[,;_:@~])?([^/]*)$','i') as m) x
+$$;
+COMMENT ON FUNCTION dl_path_token(text) IS 'Tokens in a path: before the file name (TOKEN~name), and the version token (name#TOKEN)';
+
 /*
 CREATE DOMAIN pg_catalog.datalink AS jsonb;
 COMMENT ON DOMAIN pg_catalog.datalink IS 'SQL/MED DATALINK like type for storing URLs';
@@ -1875,7 +1889,7 @@ elsif($url=~m|^file://[^/]|i && !($url=~m|^file://localhost/|i)) {
   $r->{url}=$url;
 }
 # -------- handle file: URLs on localhost with embedded tokens
-elsif($url=~m|^file:/.*/(([[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12})[,;_:@~])?(.+)$|i) {
+elsif($url=~m|^file:/.*/.+$|i) {
   if( $url ) {
    my $p = spi_prepare(q{select datalink.dl_url_authorize($1) as url},'text');
    my $v = spi_exec_prepared($p,$url);
@@ -2757,14 +2771,12 @@ declare
   mypath text;
   t text;
   f record;
-  m text[];
+  pt record;
 begin
  -- check for embedded token
- m := regexp_matches($1,
-   '^(.*/)(([[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12})[,;_:@~])?(.*)$',
-   'i');
- mypath := coalesce(m[1]||m[4],$1);
- t := m[3]::datalink.dl_token;
+ pt := datalink.dl_path_token($1);
+ mypath := coalesce(pt.dir||pt.name,$1);
+ t := pt.token;
  if op <> 'f' then  -- FUSE paths are relative to the mount point
    mypath := regexp_replace(mypath,'^/dlfs/','/');
  end if;
@@ -3760,19 +3772,17 @@ CREATE FUNCTION dl_url_makeinsight(
 RETURNS text LANGUAGE plpgsql
 AS $$
 declare
-  m text[];
+  pt record;
 begin
  if $1 is null or $2 is null then return null; end if;
  -- check for read token
- m := regexp_matches(url,
-   '^([^#]*/)(([[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12})[,;_:@~])?(.*)$',
-   'i');
+ pt := datalink.dl_path_token(url);
  if time_to_live > '0' then
   insert into datalink.insight (link_token,expires)
   values (link_token,now()+time_to_live) 
   returning read_token into link_token;
  end if;
- return coalesce(m[1]||link_token||'~'||m[4],$1);
+ return coalesce(pt.dir||link_token||'~'||pt.name,$1);
 end
 $$;
 
@@ -3825,6 +3835,13 @@ begin
             format(e'\nFILE:  %s',$1)
     using detail = 'Existing file cannot be made new';
   end if;
+  -- a name like a path with a token (TOKEN~name) could be taken for one
+  if (datalink.dl_path_token($1)).token is not null then
+    raise exception 'DATALINK EXCEPTION - referenced file not valid'
+          using errcode = 'HW007',
+                detail = format('"%s" has a name like a path with a token',$1),
+                hint = 'tokens in file names are given by the database';
+  end if;
   IF NOT EXISTS (select 1 from datalink.dl_new_files where path = $1) THEN
     my_txid := pg_current_xact_id();
     sql := format('insert into datalink.dl_new_files (kind,path,txid,regrole,oldlink,token,expires,options)'||
@@ -3869,11 +3886,8 @@ DECLARE
 BEGIN
   -- handle embedded write tokens
   mypath := datalink.uri_get(link::jsonb->>'a','path');
-  m := regexp_matches(mypath,
-    '^(.*/)(([[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12})[,;_:@~])?(.*)$',
-    'i');
-  mypath := coalesce(m[1]||m[4],mypath);
-  t := m[3]::datalink.dl_token;
+  t := (datalink.dl_path_token(mypath)).token;
+  mypath := coalesce((datalink.dl_path_token(mypath)).dir||(datalink.dl_path_token(mypath)).name,mypath);
   mypath := regexp_replace(mypath,'^/dlfs/','/');
   if t is not null then
    -- an unused write token is valid until it expires, one in use
@@ -3932,16 +3946,13 @@ set search_path=pg_catalog,pg_temp;
 create or replace function dl_file_closed(file_path)
 returns file_path language plpgsql strict as $$
 declare
-  m text[];
+  t datalink.dl_token := (datalink.dl_path_token($1)).token;
   r record;
 begin
-  m := regexp_matches($1,
-    '^(.*/)(([[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12})[,;_:@~])?(.*)$',
-    'i');
-  if m[3] is null then return null; end if;
+  if t is null then return null; end if;
   update datalink.dl_new_files
      set ops = array_append(ops,'c')
-   where token = m[3]::datalink.dl_token and kind = 'f'
+   where token = t and kind = 'f'
      and not 'c' = any(ops)
   returning path into r;
   return r.path;
@@ -4030,10 +4041,10 @@ BEGIN
    where lf.path = $1 and lf.state in ('LINK','LINKED');
   return query
   with v as (
-    select dir||f as path, (regexp_match(f,'#([0-9a-f-]{36})$','i'))[1] as token
+    select dir||f as path, (datalink.dl_path_token(dir||f)).version::text as token
       from pg_ls_dir(dir) f
      where starts_with(dir||f, $1||'#')
-       and f ~* '#[0-9a-f-]{36}$'
+       and (datalink.dl_path_token(dir||f)).version is not null
   ), older as (
     select v.path, s.mtime
       from v, datalink.stat(v.path) s

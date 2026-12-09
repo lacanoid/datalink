@@ -15,7 +15,8 @@ use Cwd qw(realpath);
 use File::Basename qw(dirname);
 use Fcntl qw(O_RDONLY O_WRONLY O_APPEND O_CREAT O_EXCL O_NOFOLLOW O_NONBLOCK S_IFMT S_IFREG S_IFDIR S_IFLNK);
 use Config;
-use Time::HiRes qw{usleep};
+use Time::HiRes qw{usleep time};
+use IO::Select;
 our $json = JSON->new->allow_nonref;
 
 BEGIN { $ENV{LC_ALL} = "C"; }
@@ -25,7 +26,7 @@ BEGIN { $ENV{LC_ALL} = "C"; }
 our $opt_v = 0;  # verbose: also log each step (SYS, CHOWN, CHMOD, CHATTR, DELETE, KEEP...)
 our $opt_t = 0;  # trace debug
 our $opt_l;      # logfile
-our $opt_n = 20; # number of iterations in fast inner loop
+our $opt_n = 5;  # seconds to wait for a notification when idle
 our $opt_r = 10; # when fatal error wait this long then restarts
 our $opt_C = 0;  # only check configuration
 our $opt_D = 1;  # really delete linked files with ON UNLINK DELETE
@@ -395,15 +396,20 @@ sub main() {
         if($sleepy) {
 	    $dbh->commit();
             log_debug('IDLE');
-            for(my $i=0;$i<$opt_n && !$stop;$i++) {
+            # wait on the connection's socket, so that a NOTIFY (e.g. from
+            # datalink.commit()) wakes us up at once; in short steps, so
+            # that a signal asking us to stop is seen soon as well
+            my $sel = IO::Select->new($dbh->{pg_socket});
+            my $until = time + $opt_n;
+            while($sleepy && !$stop) {
                 while(my $not = $dbh->pg_notifies) {
                     log_debug('NOTIFY',$not);
                     $sleepy = 0;
                 }
-                if(!$sleepy) { next; }
-                else {
-                    usleep(1000000 * 5.0/$opt_n);
-                } 
+                last unless $sleepy;
+                my $left = $until - time;
+                last if $left <= 0;
+                $sel->can_read($left < 0.5 ? $left : 0.5);
             }
         }
 

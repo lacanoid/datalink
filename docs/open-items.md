@@ -46,7 +46,6 @@ Robustness
 - **Failed deletes.** The result of `unlink()` is logged, but the job or the
   purge row is removed anyway. Proposal: report the failure, keep the row
   (ERROR for jobs, retry for the purge), without `-D` keep the row as well.
-- **Socket-based wait for notifications** in the datalinker. Deferred.
 - **Dropping a role with directory privileges** (`datalink.access`) is not
   stopped, and leaves a numeric grantee in `dl_directory.diracl`. Later
   changes to `datalink.access` for that directory then fail with "role does
@@ -133,8 +132,15 @@ Bugs:
 - **`DLPREVIOUSCOPY(link)` of the current value** returns the current
   version, though the docs say "previous version" (`datalink.revision(link,-1)`
   gives the previous one).
-- **`write()` and `write_text()` create files with names like write paths**
-  (`<token>~name`): refuse such names?
+- **History of `datalink.revision(link,-1)`.** Versions are ordered by
+  when they were written, so going back twice swaps between two versions.
+  Stepping back through what was current needs a record of when each
+  version became current: not in `info` (space, many rows), perhaps a
+  separate table. To think about.
+- **`write_text()` is slow** (about 20 ms a file): `dl_file_new()` opens a
+  new dblink connection each time, to register the file in a transaction of
+  its own. A named connection kept for the session would be faster, but it
+  is opened as postgres, and any role in the session could use it by name.
 - **Not checked:** "/ is incorrectly escaped in subdirectories", "apache
   handler vs unicode urls", "critical states in whole setup (sometimes
   permissions don't get restored ok?)" (see Reconcile above).

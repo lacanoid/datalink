@@ -86,17 +86,14 @@ select f(datalink.write_text(:'d'||'lk-2e.txt','temporary'));
 select f(datalink.write_text(:'d'||'lk-2f.txt','persistent',1));
 insert into t2 values (3, datalink.write_text(dlvalue(:'d'||'lk-2g.txt'),'linked'));
 rollback;
-call datalink.commit();
-select f(:'d'||'lk-2e.txt') as temporary, f(:'d'||'lk-2f.txt') as persistent,
-       f(:'d'||'lk-2g.txt') as linked;
-select * from lf;
-
 -- linked and unlinked in one transaction: stays (no ON UNLINK DELETE)
 begin;
 insert into t2 values (4, datalink.write_text(dlvalue(:'d'||'lk-2h.txt'),'linked'));
 delete from t2 where id = 4;
 commit;
 call datalink.commit();
+select f(:'d'||'lk-2e.txt') as temporary, f(:'d'||'lk-2f.txt') as persistent,
+       f(:'d'||'lk-2g.txt') as linked;
 select f(:'d'||'lk-2h.txt');
 select * from lf;
 truncate t2;
@@ -111,14 +108,13 @@ insert into t3 values (1, datalink.write_text(dlvalue(:'d'||'lk-3a.txt'),'one'))
 call datalink.commit();
 select f(:'d'||'lk-3a.txt');
 delete from t3;
-call datalink.commit();
-select f(:'d'||'lk-3a.txt');     -- deleted
 -- linked and unlinked again in one transaction
 begin;
 insert into t3 values (2, datalink.write_text(dlvalue(:'d'||'lk-3b.txt'),'two'));
 delete from t3;
 commit;
 call datalink.commit();
+select f(:'d'||'lk-3a.txt');     -- deleted
 select f(:'d'||'lk-3b.txt');     -- deleted
 select * from lf;
 
@@ -189,7 +185,6 @@ select read_text(:'d'||'lk-5b.txt');
 select rev, read_text(link) from datalink.revisions(:'d'||'lk-5b.txt');
 update t5b set link = datalink.revision(link,-3);  -- err, no such revision
 drop table t5b;
-call datalink.commit();
 
 -- without RECOVERY YES there are no versions to go back to, but a file
 -- can be replaced (WRITE ACCESS TOKEN or ADMIN)
@@ -227,7 +222,6 @@ call datalink.commit();
 select read_text(link) from t6;
 select * from nf;                      -- the other new copy is purged
 delete from t6;
-call datalink.commit();
 
 ----------------------------------------------------------------------
 -- 7. one file linked from two transactions at the same time
@@ -239,7 +233,7 @@ select dblink_exec('a','begin');
 select dblink_exec('a','insert into public.t7 values (1, dlvalue(''/var/www/datalink/installcheck/lk-7.txt''))');
 -- waits for a
 select dblink_send_query('b','insert into public.t7 values (2, dlvalue(''/var/www/datalink/installcheck/lk-7.txt''))');
-select pg_sleep(0.5);
+select pg_sleep(0.2);
 select dblink_exec('a','commit');
 select * from dblink_get_result('b',false) as (r text);
 select dblink_error_message('b');   -- linked concurrently

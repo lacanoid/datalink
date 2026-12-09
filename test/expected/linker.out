@@ -144,6 +144,11 @@ select f(datalink.write_text(:'d'||'lk-2f.txt','persistent',1));
 
 insert into t2 values (3, datalink.write_text(dlvalue(:'d'||'lk-2g.txt'),'linked'));
 rollback;
+-- linked and unlinked in one transaction: stays (no ON UNLINK DELETE)
+begin;
+insert into t2 values (4, datalink.write_text(dlvalue(:'d'||'lk-2h.txt'),'linked'));
+delete from t2 where id = 4;
+commit;
 call datalink.commit();
 select f(:'d'||'lk-2e.txt') as temporary, f(:'d'||'lk-2f.txt') as persistent,
        f(:'d'||'lk-2g.txt') as linked;
@@ -152,18 +157,6 @@ select f(:'d'||'lk-2e.txt') as temporary, f(:'d'||'lk-2f.txt') as persistent,
  missing   | missing    | missing
 (1 row)
 
-select * from lf;
-   file    | state  | lco |  err   
------------+--------+-----+--------
- lk-2c.txt | LINKED |   2 | _null_
-(1 row)
-
--- linked and unlinked in one transaction: stays (no ON UNLINK DELETE)
-begin;
-insert into t2 values (4, datalink.write_text(dlvalue(:'d'||'lk-2h.txt'),'linked'));
-delete from t2 where id = 4;
-commit;
-call datalink.commit();
 select f(:'d'||'lk-2h.txt');
         f         
 ------------------
@@ -201,6 +194,11 @@ select f(:'d'||'lk-3a.txt');
 (1 row)
 
 delete from t3;
+-- linked and unlinked again in one transaction
+begin;
+insert into t3 values (2, datalink.write_text(dlvalue(:'d'||'lk-3b.txt'),'two'));
+delete from t3;
+commit;
 call datalink.commit();
 select f(:'d'||'lk-3a.txt');     -- deleted
     f    
@@ -208,12 +206,6 @@ select f(:'d'||'lk-3a.txt');     -- deleted
  missing
 (1 row)
 
--- linked and unlinked again in one transaction
-begin;
-insert into t3 values (2, datalink.write_text(dlvalue(:'d'||'lk-3b.txt'),'two'));
-delete from t3;
-commit;
-call datalink.commit();
 select f(:'d'||'lk-3b.txt');     -- deleted
     f    
 ---------
@@ -402,7 +394,6 @@ select rev, read_text(link) from datalink.revisions(:'d'||'lk-5b.txt');
 update t5b set link = datalink.revision(link,-3);  -- err, no such revision
 ERROR:  DATALINK EXCEPTION - referenced file does not exist
 drop table t5b;
-call datalink.commit();
 -- without RECOVERY YES there are no versions to go back to, but a file
 -- can be replaced (WRITE ACCESS TOKEN or ADMIN)
 \! echo version 1 > /var/www/datalink/installcheck/lk-5c.txt
@@ -500,7 +491,6 @@ select * from nf;                      -- the other new copy is purged
 (0 rows)
 
 delete from t6;
-call datalink.commit();
 ----------------------------------------------------------------------
 -- 7. one file linked from two transactions at the same time
 create table t7 (id int, link datalink(52));
@@ -536,7 +526,7 @@ select dblink_send_query('b','insert into public.t7 values (2, dlvalue(''/var/ww
                  1
 (1 row)
 
-select pg_sleep(0.5);
+select pg_sleep(0.2);
  pg_sleep 
 ----------
  
