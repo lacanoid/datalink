@@ -25,8 +25,7 @@ This extension differs from the SQL standard in following:
   with the new options. The other changes only update the database
 * `CREATE TABLE AS` and `SELECT INTO` copy the values before the datalink triggers exist, so they
   are refused when they would copy datalinks with INTEGRITY ALL. Create the table first and use
-  `INSERT ... SELECT`, or cast the column to `datalink`. With INTEGRITY SELECTIVE the copied
-  values are not checked
+  `INSERT ... SELECT`, or cast the column to `datalink`
 
 ![Where tokens go in file names](token_names.svg)
 
