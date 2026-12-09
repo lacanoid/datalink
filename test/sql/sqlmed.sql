@@ -42,7 +42,7 @@ insert into sample_files (filename)
 values 
   ('/var/www/datalink/installcheck/test1.txt'),
   ('/var/www/datalink/installcheck/utf8.txt'),
-  ('/var/www/datalink/test3.txt#11111111-2222-3333-4444-abecedabeced'),
+  ('/var/www/datalink/installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced'),
   ('/var/www/datalink/testX.txt'),
   ('/var/www/datalink/CHANGELOG.md');
 

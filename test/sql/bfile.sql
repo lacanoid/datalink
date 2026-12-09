@@ -16,7 +16,7 @@ create table bfiles ( bfile bfile );
 
 insert into bfiles (bfile) values (dlvalue('installcheck/test1.txt','www'));
 insert into bfiles (bfile) values (dlvalue('installcheck/utf8.txt','www'));
-insert into bfiles (bfile) values (dlvalue('test3.txt#11111111-2222-3333-4444-abecedabeced','www'));
+insert into bfiles (bfile) values (dlvalue('installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced','www'));
 
 create domain bfile2 bfile;
 create table bfiles2 ( bfile bfile2 );
@@ -28,13 +28,13 @@ select * from datalink.types;
 
 select regclass,column_name,lco,regtype from datalink.dl_columns where regtype <> 'datalink'::regtype order by 1,2;
 
-select substr(dlvalue('test3.txt#11111111-2222-3333-4444-abecedabeced','www'),1,19);
+select substr(dlvalue('installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced','www'),1,19);
 
 select length(bfile),getlength(bfile),substr(bfile,1,5),filepath(bfile),fileexists(bfile),filegetname(bfile)
   from bfiles;
 
-select read_text(dlvalue('test3.txt#11111111-2222-3333-4444-abecedabeced','www'),1,68);
-select read_text(dlvalue('test3.txt#11111111-2222-3333-4444-abecedabeced','www'),48,48);
+select read_text(dlvalue('installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced','www'),1,68);
+select read_text(dlvalue('installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced','www'),48,48);
 
 drop table bfiles;
 truncate bfiles2;

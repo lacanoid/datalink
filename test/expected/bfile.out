@@ -29,8 +29,8 @@ insert into bfiles (bfile) values (dlvalue('installcheck/test1.txt','www'));
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test1.txt
 insert into bfiles (bfile) values (dlvalue('installcheck/utf8.txt','www'));
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/utf8.txt
-insert into bfiles (bfile) values (dlvalue('test3.txt#11111111-2222-3333-4444-abecedabeced','www'));
-NOTICE:  DATALINK LINK:/var/www/datalink/test3.txt
+insert into bfiles (bfile) values (dlvalue('installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced','www'));
+NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test3.txt
 create domain bfile2 bfile;
 create table bfiles2 ( bfile bfile2 );
 NOTICE:  DATALINK DDL:TRIGGER on public.bfiles2
@@ -64,7 +64,7 @@ select regclass,column_name,lco,regtype from datalink.dl_columns where regtype <
  bfiles2  | bfile       |   2 | bfile2
 (5 rows)
 
-select substr(dlvalue('test3.txt#11111111-2222-3333-4444-abecedabeced','www'),1,19);
+select substr(dlvalue('installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced','www'),1,19);
        substr        
 ---------------------
  © 2018 Žiga Kranjec
@@ -72,14 +72,14 @@ select substr(dlvalue('test3.txt#11111111-2222-3333-4444-abecedabeced','www'),1,
 
 select length(bfile),getlength(bfile),substr(bfile,1,5),filepath(bfile),fileexists(bfile),filegetname(bfile)
   from bfiles;
- length | getlength | substr |                             filepath                             | fileexists |                   filegetname                   
---------+-----------+--------+------------------------------------------------------------------+------------+-------------------------------------------------
-      6 |         6 | Hello  | /var/www/datalink/installcheck/test1.txt                         |          1 | (www,installcheck/test1.txt,/var/www/datalink/)
-    206 |       206 | Math:  | /var/www/datalink/installcheck/utf8.txt                          |          1 | (www,installcheck/utf8.txt,/var/www/datalink/)
-    939 |       939 | © 201  | /var/www/datalink/test3.txt#11111111-2222-3333-4444-abecedabeced |          1 | (www,test3.txt,/var/www/datalink/)
+ length | getlength | substr |                                   filepath                                    | fileexists |                   filegetname                   
+--------+-----------+--------+-------------------------------------------------------------------------------+------------+-------------------------------------------------
+      6 |         6 | Hello  | /var/www/datalink/installcheck/test1.txt                                      |          1 | (www,installcheck/test1.txt,/var/www/datalink/)
+    206 |       206 | Math:  | /var/www/datalink/installcheck/utf8.txt                                       |          1 | (www,installcheck/utf8.txt,/var/www/datalink/)
+    939 |       939 | © 201  | /var/www/datalink/installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced |          1 | (www,installcheck/test3.txt,/var/www/datalink/)
 (3 rows)
 
-select read_text(dlvalue('test3.txt#11111111-2222-3333-4444-abecedabeced','www'),1,68);
+select read_text(dlvalue('installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced','www'),1,68);
                   read_text                  
 ---------------------------------------------
  © 2018 Žiga Kranjec <lacanoid@ljudmila.org>+
@@ -87,7 +87,7 @@ select read_text(dlvalue('test3.txt#11111111-2222-3333-4444-abecedabeced','www')
  Permission to use, co
 (1 row)
 
-select read_text(dlvalue('test3.txt#11111111-2222-3333-4444-abecedabeced','www'),48,48);
+select read_text(dlvalue('installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced','www'),48,48);
                     read_text                     
 --------------------------------------------------
  Permission to use, copy, modify, and distribute 
@@ -96,7 +96,7 @@ select read_text(dlvalue('test3.txt#11111111-2222-3333-4444-abecedabeced','www')
 drop table bfiles;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
-NOTICE:  DATALINK UNLINK:/var/www/datalink/test3.txt
+NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test3.txt
 truncate bfiles2;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test4.txt
 -- test text file reads

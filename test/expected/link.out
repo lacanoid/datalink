@@ -31,8 +31,8 @@ HINT:  make sure URL is correct and referenced file actually exists
 CONTEXT:  PL/pgSQL function datalink.dl_datalink_ref(datalink,datalink.dl_lco,regclass,name) line 49 at RAISE
 PL/pgSQL function datalink.dl_trigger_table() line 99 at assignment
 insert into sample_datalinks4 (link)
-values (dlvalue('/var/www/datalink/test3.txt#11111111-2222-3333-4444-abecedabeced','FS','Sample file datalink 3b'));
-NOTICE:  DATALINK LINK:/var/www/datalink/test3.txt
+values (dlvalue('/var/www/datalink/installcheck/test3.txt#11111111-2222-3333-4444-abecedabeced','FS','Sample file datalink 3b'));
+NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test3.txt
 insert into sample_datalinks4 (link)
 values (dlvalue('/etc/hosts','FS','Sample file datalink 4'));
 ERROR:  DATALINK EXCEPTION - referenced file not valid
@@ -51,8 +51,8 @@ select state,regclass,attname,path
  state |     regclass      | attname |                   path                   
 -------+-------------------+---------+------------------------------------------
  LINK  | sample_datalinks4 | link    | /var/www/datalink/installcheck/test1.txt
+ LINK  | sample_datalinks4 | link    | /var/www/datalink/installcheck/test3.txt
  LINK  | sample_datalinks4 | link    | /var/www/datalink/installcheck/utf8.txt
- LINK  | sample_datalinks4 | link    | /var/www/datalink/test3.txt
 (3 rows)
 
 delete from sample_datalinks4
@@ -64,10 +64,10 @@ NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
 select state,regclass,attname,path
   from datalink.linked_files
  order by path;
- state |     regclass      | attname |                  path                   
--------+-------------------+---------+-----------------------------------------
+ state |     regclass      | attname |                   path                   
+-------+-------------------+---------+------------------------------------------
+ LINK  | sample_datalinks4 | link    | /var/www/datalink/installcheck/test3.txt
  LINK  | sample_datalinks4 | link    | /var/www/datalink/installcheck/utf8.txt
- LINK  | sample_datalinks4 | link    | /var/www/datalink/test3.txt
 (2 rows)
 
 create table sample_datalinks5 (
@@ -96,27 +96,27 @@ select state,regclass,attname,path
  state |     regclass      | attname |                   path                   
 -------+-------------------+---------+------------------------------------------
  LINK  | sample_datalinks5 | link    | /var/www/datalink/installcheck/test1.txt
+ LINK  | sample_datalinks4 | link    | /var/www/datalink/installcheck/test3.txt
  LINK  | sample_datalinks4 | link    | /var/www/datalink/installcheck/utf8.txt
- LINK  | sample_datalinks4 | link    | /var/www/datalink/test3.txt
 (3 rows)
 
 drop table sample_datalinks5;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
 truncate sample_datalinks4;
+NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test3.txt
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
-NOTICE:  DATALINK UNLINK:/var/www/datalink/test3.txt
 insert into sample_datalinks4 (link)
 select link
   from sample_datalinks3
  where dllinktype(link)='FS';
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test1.txt
-NOTICE:  DATALINK LINK:/var/www/datalink/test3.txt
+NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test3.txt
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/utf8.txt
 alter table sample_datalinks4
  drop column link;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
+NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test3.txt
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
-NOTICE:  DATALINK UNLINK:/var/www/datalink/test3.txt
 truncate sample_datalinks4;
 alter table sample_datalinks4
  add column link datalink;
@@ -134,12 +134,12 @@ select link
  where dllinktype(link)='FS';
 update sample_datalinks4 set link2 = link;
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test1.txt
-NOTICE:  DATALINK LINK:/var/www/datalink/test3.txt
+NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test3.txt
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/utf8.txt
 update sample_datalinks4 set link = link2;
 update sample_datalinks4 set link2 = null;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
-NOTICE:  DATALINK UNLINK:/var/www/datalink/test3.txt
+NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test3.txt
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
 update datalink.columns
    set link_control='FILE', integrity='SELECTIVE', recovery='YES'
@@ -176,13 +176,13 @@ select * from columns where table_name='sample_datalinks4';
 
 update sample_datalinks4 set link3 = link;
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test1.txt
-NOTICE:  DATALINK LINK:/var/www/datalink/test3.txt
+NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test3.txt
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/utf8.txt
 select path,state,read_access,write_access,recovery,on_unlink,regclass,attname,err from datalink.linked_files where regclass='sample_datalinks4'::regclass;
                    path                   | state | read_access | write_access | recovery | on_unlink |     regclass      | attname |  err   
 ------------------------------------------+-------+-------------+--------------+----------+-----------+-------------------+---------+--------
  /var/www/datalink/installcheck/test1.txt | LINK  | FS          | FS           | NO       | NONE      | sample_datalinks4 | link3   | _null_
- /var/www/datalink/test3.txt              | LINK  | FS          | FS           | NO       | NONE      | sample_datalinks4 | link3   | _null_
+ /var/www/datalink/installcheck/test3.txt | LINK  | FS          | FS           | NO       | NONE      | sample_datalinks4 | link3   | _null_
  /var/www/datalink/installcheck/utf8.txt  | LINK  | FS          | FS           | NO       | NONE      | sample_datalinks4 | link3   | _null_
 (3 rows)
 
@@ -198,14 +198,14 @@ select path,state,read_access,write_access,recovery,on_unlink,regclass,attname,e
                    path                   | state | read_access | write_access | recovery | on_unlink |     regclass      | attname |  err   
 ------------------------------------------+-------+-------------+--------------+----------+-----------+-------------------+---------+--------
  /var/www/datalink/installcheck/test1.txt | LINK  | FS          | FS           | NO       | NONE      | sample_datalinks4 | link4   | _null_
- /var/www/datalink/test3.txt              | LINK  | FS          | FS           | NO       | NONE      | sample_datalinks4 | link4   | _null_
+ /var/www/datalink/installcheck/test3.txt | LINK  | FS          | FS           | NO       | NONE      | sample_datalinks4 | link4   | _null_
  /var/www/datalink/installcheck/utf8.txt  | LINK  | FS          | FS           | NO       | NONE      | sample_datalinks4 | link4   | _null_
 (3 rows)
 
 alter table sample_datalinks4 drop column link4;
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
+NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test3.txt
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/utf8.txt
-NOTICE:  DATALINK UNLINK:/var/www/datalink/test3.txt
 NOTICE:  DATALINK DDL:TRIGGER on public.sample_datalinks4
 create table my_table(link datalink);
 update datalink.columns set integrity='SELECTIVE' where table_name='my_table';
