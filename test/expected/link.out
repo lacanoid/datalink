@@ -270,11 +270,6 @@ DETAIL:  Datalinker process should be running to finalize your commits.
 HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test1.txt
 update datalink.columns set write_access='ADMIN',recovery='NO',on_unlink='RESTORE' where table_name='my_table4';
-WARNING:  DATALINK WARNING - datalinker recommended
-DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
-NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
-NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test1.txt
 update datalink.columns set write_access='ADMIN',recovery='YES',on_unlink='RESTORE' where table_name='my_table4';  -- relinked
 WARNING:  DATALINK WARNING - datalinker recommended
 DETAIL:  Datalinker process should be running to finalize your commits.
@@ -299,7 +294,7 @@ HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 ERROR:  DATALINK EXCEPTION - invalid datalink construction
 DETAIL:  column public.efiles1.file contains datalinks which are missing tokens
 HINT:  update them with DLPREVIOUSCOPY() to assign tokens
-CONTEXT:  PL/pgSQL function datalink.modlco(regclass,name,datalink.dl_lco) line 98 at RAISE
+CONTEXT:  PL/pgSQL function datalink.modlco(regclass,name,datalink.dl_lco) line 104 at RAISE
 SQL statement "SELECT datalink.modlco(regclass(old.table_name),old.column_name,my_lco)"
 PL/pgSQL function dl_trigger_columns() line 28 at PERFORM
 update efiles1 set file=dlpreviouscopy(file);

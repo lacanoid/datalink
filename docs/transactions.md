@@ -78,6 +78,28 @@ If the datalinker stops while `datalink.commit()` waits for it, it raises the ex
 `DATALINK EXCEPTION - datalinker stopped` (SQLSTATE 57050). The changes are committed,
 and will be applied when the datalinker runs again.
 
+What waits for the datalinker
+-----------------------------
+
+The database is changed when the transaction commits: datalink values, `datalink.linked_files`,
+and what SQL allows (write tokens, privileges, HW errors) take effect at once. What is done to
+the files themselves takes effect only when the datalinker has done it, so use `datalink.commit()`
+where the following matter:
+
+| Change | Until the datalinker has done it |
+|---|---|
+| link with READ ACCESS DB | the file keeps its owner and mode; it is not yet readable for the web server group, nor unreadable for others |
+| link with WRITE ACCESS BLOCKED, TOKEN or ADMIN | the file is not yet immutable: it can still be changed or removed in the file system |
+| link with RECOVERY YES | there is no recovery copy (`file#token`) yet, and the archive command has not run |
+| new version (`write()`, `write_text()`, `dlreplacecontent()`, `DLNEWCOPY()`, putting back an earlier one) | the file still has the old content; state `LINK` |
+| unlink (update, delete, truncate, drop table) | the file keeps what linking did to it (immutable, owner and mode), and is not yet deleted with ON UNLINK DELETE; state `UNLINK`. Unlinking it again fails (HW000); linking it again works |
+| `modlco()` (`update datalink.columns`), changes of READ ACCESS, WRITE ACCESS FS to other or back, RECOVERY NO to YES, ON UNLINK to DELETE, INTEGRITY ALL to other or back | the files are relinked (or linked, unlinked) with the new options |
+| new files from `write()`, `write_text()` and such | they are owned by `postgres`; temporary files and those of an aborted transaction are not yet deleted, and permanent ones not yet given to their role (`owner_create`) |
+
+Other changes of link control options (WRITE ACCESS BLOCKED, TOKEN and ADMIN among themselves,
+RECOVERY YES to NO, ON UNLINK DELETE to RESTORE) concern only the database, and need no datalinker.
+Errors the datalinker finds afterwards are shown in the `err` column of `datalink.linked_files`.
+
 Transactions and files
 ----------------------
 

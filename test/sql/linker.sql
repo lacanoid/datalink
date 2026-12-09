@@ -349,13 +349,17 @@ select * from lf where file = 'lk-11.txt';
 select f(:'d'||'lk-11.txt');
 \! sh test/linker.sh imm lk-11.txt
 select rev, read_text(link) from datalink.revisions(:'d'||'lk-11.txt');
--- the same version with WRITE ACCESS ADMIN: not put in place nor archived again
+-- WRITE ACCESS ADMIN: only the database changes, at once, no relink
 update datalink.columns set write_access='ADMIN' where table_name='t11';
+select * from lf where file = 'lk-11.txt';
+-- ON UNLINK DELETE: relinked, the same version: not put in place nor archived again
+update datalink.columns set on_unlink='DELETE' where table_name='t11';
 call datalink.commit();
 select * from lf where file = 'lk-11.txt';
 select f(:'d'||'lk-11.txt');
--- back to FS: owner and mode restored, not blocked
-update datalink.columns set read_access='FS', write_access='FS', recovery='NO' where table_name='t11';
+-- back to FS: owner and mode restored, not blocked, not deleted
+update datalink.columns set read_access='FS', write_access='FS', recovery='NO', on_unlink='NONE'
+ where table_name='t11';
 call datalink.commit();
 select * from lf where file = 'lk-11.txt';
 select f(:'d'||'lk-11.txt');

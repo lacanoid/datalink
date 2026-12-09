@@ -217,11 +217,6 @@ NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test1.txt
 --
 -- case 1.b.ii.2.B invalid write permission for update
 update datalink.columns set read_access='DB',write_access='BLOCKED' where table_name='med';
-WARNING:  DATALINK WARNING - datalinker recommended
-DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
-NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
-NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test1.txt
 update med set link = dlnewcopy('file:///var/www/datalink/installcheck/utf8.txt'); -- err
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
 ERROR:  DATALINK EXCEPTION - invalid write permission for update
@@ -231,11 +226,6 @@ CONTEXT:  PL/pgSQL function datalink.dl_trigger_table() line 70 at RAISE
 --
 -- case 1.b.ii.2.C referenced file not valid
 update datalink.columns set read_access='DB',write_access='ADMIN' where table_name='med';
-WARNING:  DATALINK WARNING - datalinker recommended
-DETAIL:  Datalinker process should be running to finalize your commits.
-HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
-NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
-NOTICE:  DATALINK LINK:/var/www/datalink/installcheck/test1.txt
 update med set link = dlnewcopy('file:///var/www/datalink/installcheck/utf8.txt'); -- err
 NOTICE:  DATALINK UNLINK:/var/www/datalink/installcheck/test1.txt
 ERROR:  DATALINK EXCEPTION - referenced file not valid

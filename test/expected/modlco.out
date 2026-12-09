@@ -15,7 +15,7 @@ ERROR:  DATALINK EXCEPTION - referenced file does not exist
 URL:  file:/var/www/datalink/installcheck/no_such_file.txt
 DETAIL:  file does not exist or is not accessible
 HINT:  column public.modlco1.link contains datalinks which reference files that do not exist
-CONTEXT:  PL/pgSQL function datalink.modlco(regclass,name,datalink.dl_lco) line 127 at RAISE
+CONTEXT:  PL/pgSQL function datalink.modlco(regclass,name,datalink.dl_lco) line 133 at RAISE
 SQL statement "SELECT datalink.modlco(regclass(old.table_name),old.column_name,my_lco)"
 PL/pgSQL function dl_trigger_columns() line 28 at PERFORM
 select link_control, integrity from datalink.columns where table_name='modlco1';

@@ -238,7 +238,7 @@ sub main() {
         'job_new_done'=>$dbh->prepare(q{ delete from dl_new_files where path = $1 }),
         'job_relock'=>$dbh->prepare(q{
           select 1 from dl_linked_files
-           where path = $1 and state = 'LINK' and token = $2
+           where path = $1 and state = 'LINK' and token = $2 and lco = $3
              for update
         }),
 
@@ -357,8 +357,9 @@ sub main() {
                                 queryOrDie('job_set',$path,'LINK',$json->encode($pre),undef);
                                 $dbh->commit();
                                 # the row was unlocked by the commit: lock it again,
-                                # and leave it if it has changed meanwhile
-                                unless(queryOrDie('job_relock',$path,$data->{token}) > 0) {
+                                # and leave it if it has changed meanwhile (token or link control
+                                # options, e.g. modlco()): it is then retried with the new ones
+                                unless(queryOrDie('job_relock',$path,$data->{token},$data->{lco}) > 0) {
                                     $dbh->commit();
                                     next;
                                 }

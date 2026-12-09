@@ -2237,8 +2237,14 @@ begin
                or (old_options.write_access='FS' and new_options.write_access>'FS')
                or (old_options.write_access>'FS' and new_options.write_access='FS')
                or (old_options.recovery='NO' and new_options.recovery='YES')
-               -- linked files are linked again with the new options
-               or (old_options.integrity='ALL' and new_options.integrity='ALL');
+               or (old_options.on_unlink<>'DELETE' and new_options.on_unlink='DELETE');
+   -- Complicated changes change the files (owner and mode, immutable flag,
+   -- recovery copy) or what is done with them on unlink (ON UNLINK DELETE
+   -- is recorded when a file is linked, and needs the DELETE privilege):
+   -- with INTEGRITY ALL, the files are relinked with the new options.
+   -- The others (WRITE ACCESS BLOCKED, TOKEN and ADMIN among themselves,
+   -- RECOVERY YES to NO, ON UNLINK DELETE to RESTORE) only change what
+   -- the database allows, and just update dl_linked_files.lco below.
    if complicated then
     e := format('select count(%I) from %s where %I is not null limit 1',
       my_column_name,cast(my_regclass as text),my_column_name);

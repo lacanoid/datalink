@@ -44,7 +44,7 @@ HINT:  It is suggested that pg_datalinker is running. Perhaps "dlfs start"?
 ERROR:  DATALINK EXCEPTION - invalid datalink construction
 DETAIL:  column public.web_files.file contains datalinks which reference non local files
 HINT:  make sure you are using a file: URL scheme
-CONTEXT:  PL/pgSQL function datalink.modlco(regclass,name,datalink.dl_lco) line 98 at RAISE
+CONTEXT:  PL/pgSQL function datalink.modlco(regclass,name,datalink.dl_lco) line 104 at RAISE
 SQL statement "SELECT datalink.modlco(regclass(old.table_name),old.column_name,my_lco)"
 PL/pgSQL function dl_trigger_columns() line 28 at PERFORM
 drop table web_links;

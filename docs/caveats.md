@@ -20,8 +20,9 @@ This extension differs from the SQL standard in following:
   (see [Transactions](transactions.md)). `pg_dlreconcile` (`dlfs check`) reports where files and
   database differ, but does not fix anything yet (see [Recovery](recovery.md))
 * the link control options of a column can be changed (`datalink.modlco()`), also when it has values.
-  With INTEGRITY ALL its files are then relinked: the datalinker restores each file as it was before
-  it was linked, and links it again with the new options
+  With INTEGRITY ALL, changes which concern the files (see [Transactions](transactions.md#what-waits-for-the-datalinker))
+  relink them: the datalinker restores each file as it was before it was linked, and links it again
+  with the new options. The other changes only update the database
 
 ## Backup and disk space
 

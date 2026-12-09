@@ -1,7 +1,9 @@
 Version 0.26
 ------------
 - a file unlinked and linked again before the datalinker got to it, into a column with other link control options (also in the same update), is relinked with the new options, instead of failing with "external file already linked"
-- `modlco()` (`update datalink.columns`) makes any change of link control options with values present: with INTEGRITY ALL before and after, the files are relinked with the new options and all their checks (e.g. DELETE privilege); before, some changes were refused, and others changed the options in the database but not the files (e.g. ON UNLINK DELETE had no effect)
+- `modlco()` (`update datalink.columns`) makes any change of link control options with values present: changes which concern the files (READ ACCESS, WRITE ACCESS FS to other or back, RECOVERY NO to YES, ON UNLINK to DELETE) relink them with the new options and all their checks (e.g. DELETE privilege); before, some were refused, and ON UNLINK DELETE had no effect. Other changes only update the database, as before
+- datalinker: a link whose options were changed meanwhile is retried with the new options
+- docs: what waits for the datalinker, in [Transactions](docs/transactions.md)
 - datalinker: a relink of the same version with other options does not take its recovery copy for a new version, nor archives it again
 - fix: `modlco()` failed with "type of parameter does not match" for a domain over datalink, after another datalink column was changed in the same session
 - datalinker: archive command (`archive_command`, `-a`) copies each new version of a file with RECOVERY YES elsewhere, with placeholders `%p %b %f %r %P %d %t %x %o`; `test/archive.sh` logs them for the `linker` test
