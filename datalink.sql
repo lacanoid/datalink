@@ -3995,29 +3995,51 @@ comment on function cancel_update(file_path, datalink.dl_token, datalink.whoami)
 --------------------------------------------------------------- ---------------
 
 -- list availanle file revisions
+-- Revisions of a file: rev 0 is the current version (only while the file
+-- is linked), -1 the one before it, and so on. They are the versions kept
+-- as path#token (RECOVERY YES, new copies), newest first.
 create or replace function revisions(file_path) 
 returns table(rev bigint,ctime timestamptz,link datalink)
 strict LANGUAGE plpgsql as $$
 DECLARE
-  dirs text[];
-   dir text;
+  dir text := regexp_replace($1,'[^/]*$','');
+  cur text;
 BEGIN
-  dirs := string_to_array($1,'/');
-  dirs := dirs[1:cardinality(dirs)-1];
-   dir := array_to_string(dirs,'/');
-return query
-  with ls as (select dir||'/'||filename as path from pg_ls_dir(dir) filename)
-select -row_number() over(order by s.mtime desc),
-       to_timestamp(s.mtime),
-       dlpreviouscopy(dlvalue(path,'FS'),1)
-  from ls, datalink.stat(path) s
- where path ~* '#[0-9a-z\-]{36}$'
-   and starts_with(path,$1)
- order by s.mtime desc;
+  -- the current version: the token of the linked file
+  select lf.token::text into cur
+    from datalink.dl_linked_files lf
+   where lf.path = $1 and lf.state in ('LINK','LINKED');
+  return query
+  with v as (
+    select dir||f as path, (regexp_match(f,'#([0-9a-f-]{36})$','i'))[1] as token
+      from pg_ls_dir(dir) f
+     where starts_with(dir||f, $1||'#')
+       and f ~* '#[0-9a-f-]{36}$'
+  ), older as (
+    select v.path, s.mtime
+      from v, datalink.stat(v.path) s
+     where v.token is distinct from cur
+       and s.typ = '-'
+       -- not a new copy still being written
+       and not exists (select 1 from datalink.dl_new_files nf
+                        where nf.path = v.path
+                          and (pg_xact_status(nf.txid) is distinct from 'committed'
+                               or nf.kind in ('e','f')))
+  )
+  select 0::bigint, to_timestamp(s.mtime),
+         dlpreviouscopy(dlvalue($1||'#'||cur,'FS'),1)
+    from datalink.stat($1) s
+   where cur is not null and s.typ = '-'
+  union all
+  select -row_number() over (order by o.mtime desc),
+         to_timestamp(o.mtime),
+         dlpreviouscopy(dlvalue(o.path,'FS'),1)
+    from older o
+   order by 1 desc;
 end
 $$;
 comment on function revisions(file_path)
-is 'All available previous revisions of a file as datalinks';
+is 'Revisions of a file: 0 the current one (if linked), -1 the previous one, ...';
 
 create or replace function revisions(datalink) 
 returns table(rev bigint,ctime timestamptz,link datalink)
@@ -4026,15 +4048,28 @@ select rev,ctime,link
   from datalink.revisions(pg_catalog.dlurlpathonly($1))
 $$;
 comment on function revisions(datalink)
-is 'All available previous revisions of a datalink';
+is 'Revisions of the file of a datalink: 0 the current one (if linked), -1 the previous one, ...';
 
--- return a particular revision
+-- return a particular revision, e.g. the previous one:
+--   update t set link = datalink.revision(link,-1)
 create or replace function revision(datalink, revision int default -1) returns datalink 
-language sql strict as $$
- select link from datalink.revisions($1) where rev = $2
+language plpgsql strict as $$
+declare
+  r datalink;
+begin
+  select link into r from datalink.revisions($1) where rev = $2;
+  if not found then
+    raise exception 'DATALINK EXCEPTION - referenced file does not exist'
+          using errcode = 'HW003',
+                detail = format('revision %s of "%s" does not exist',
+                                $2, pg_catalog.dlurlpathonly($1)),
+                hint = 'see datalink.revisions() for the revisions available';
+  end if;
+  return r;
+end
 $$;
 comment on function revision(datalink,int)
-is 'Return a particular datalink revision';
+is 'Return a particular datalink revision: 0 the current one, -1 the previous one, ...';
 
 --------------------------------------------------------------- ---------------
 -- volume usage statistics

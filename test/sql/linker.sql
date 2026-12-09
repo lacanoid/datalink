@@ -160,10 +160,11 @@ select count(*) from datalink.updates_in_progress where state not in ('ENDED','A
 update t5 set link = datalink.write_text(link,'version 4');
 call datalink.commit();
 select read_text(link) from t5;
--- versions kept, the newest first
-select rev, read_text(link) from datalink.revisions(:'d'||'lk-5.txt') order by rev desc;
+-- versions kept: 0 the current one, -1 the previous one...
+select rev, read_text(link) from datalink.revisions(:'d'||'lk-5.txt');
 delete from t5;
 call datalink.commit();
+select rev, read_text(link) from datalink.revisions(:'d'||'lk-5.txt');  -- not linked
 select f(:'d'||'lk-5.txt');      -- the original owner
 select read_text(:'d'||'lk-5.txt');
 
@@ -174,11 +175,12 @@ insert into t5b values (1, dlvalue(:'d'||'lk-5b.txt'));
 call datalink.commit();
 update t5b set link = datalink.write_text(link,'version 2');
 call datalink.commit();
-update t5b set link = dlpreviouscopy(r.link)
-  from datalink.revisions(:'d'||'lk-5b.txt') r where r.rev = -2;
+update t5b set link = datalink.revision(link,-1);
 call datalink.commit();
 select read_text(link) from t5b;
 select read_text(:'d'||'lk-5b.txt');
+select rev, read_text(link) from datalink.revisions(:'d'||'lk-5b.txt');
+update t5b set link = datalink.revision(link,-3);  -- err, no such revision
 select * from lf;
 drop table t5b;
 call datalink.commit();

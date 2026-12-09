@@ -855,27 +855,32 @@ Symbolic links are not followed.
 
 #### datalink.revisions( file_path ) → table (rev, ctime, link)
 #### datalink.revisions( datalink ) → table (rev, ctime, link)
-Lists the versions of a file kept as backups and recovery copies (`file#token`, see [Recovery](recovery.md)),
-newest first: `rev` is -1 for the newest, -2 for the one before and so on, `ctime` is the time of the version,
-and `link` a datalink with its token, which can be linked to put this version back in place.
+Lists the revisions of a file: `rev` 0 is the current one (only while the file is linked),
+-1 the previous one, -2 the one before and so on. The older ones are the versions kept as backups,
+recovery copies and new copies (`file#token`, see [Recovery](recovery.md)), newest first.
+`ctime` is the time of the version, and `link` a datalink with its token, which can be linked to put
+this version back in place. New copies still being written are not listed.
 This lists the file's directory, which needs the privileges of `pg_ls_dir()`.
 
     mydb=> select rev, ctime, link from datalink.revisions('/var/www/datalink/test1.txt');
      rev |         ctime          |                                               link
     -----+------------------------+--------------------------------------------------------------------------------------------------
-      -1 | 2026-12-08 00:04:41+00 | {"a": "file:/var/www/datalink/test1.txt", "b": "079b91e3-8810-4960-8131-b22567b6b904", "k": "p"}
-      -2 | 2026-12-07 10:00:00+00 | {"a": "file:/var/www/datalink/test1.txt", "b": "c3987bb6-c7bf-4c74-bac7-4d78f5599608", "k": "p"}
+       0 | 2026-12-08 00:04:41+00 | {"a": "file:/var/www/datalink/test1.txt", "b": "079b91e3-8810-4960-8131-b22567b6b904", "k": "p"}
+      -1 | 2026-12-07 10:00:00+00 | {"a": "file:/var/www/datalink/test1.txt", "b": "c3987bb6-c7bf-4c74-bac7-4d78f5599608", "k": "p"}
     (2 rows)
 
-Put an older version back in place (this needs WRITE ACCESS ADMIN, see `DLPREVIOUSCOPY()`):
-
-    mydb=> update my_table set link = dlpreviouscopy(r.link)
-             from datalink.revisions('/var/www/datalink/test1.txt') r where r.rev = -2;
+The versions are ordered by the time they were written. So after going back to the previous version,
+the one which was current until then is the newest other one, and becomes -1.
 
 #### datalink.revision( datalink [ , revision integer ] ) → datalink
-Returns the datalink of one version from `datalink.revisions()`, by default the newest (-1).
+Returns the datalink of one revision from `datalink.revisions()`, by default the previous one (-1).
+If there is no such revision, this is an error (HW003).
 
-    mydb=> select datalink.revision(link,-2) from my_table;
+Put the previous version back in place (this needs WRITE ACCESS ADMIN, see `DLPREVIOUSCOPY()`):
+
+    mydb=> update my_table set link = datalink.revision(link,-1);
+
+    mydb=> select datalink.revision(link,-1) from my_table;
                                                  revision
     --------------------------------------------------------------------------------------------------
      {"a": "file:/var/www/datalink/test1.txt", "b": "c3987bb6-c7bf-4c74-bac7-4d78f5599608", "k": "p"}

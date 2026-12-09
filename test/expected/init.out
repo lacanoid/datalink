@@ -101,9 +101,9 @@ select p.pronamespace::regnamespace,p.oid::regprocedure,l.lanname,obj_descriptio
  datalink     | read_lines(file_path,bigint)                                                                 | plperlu  | Stream local file as lines of text
  datalink     | read_text(datalink,bigint,bigint)                                                            | plpgsql  | Read datalink contents as text
  datalink     | read_text(file_path,bigint,bigint)                                                           | plperlu  | Read local file contents as text
- datalink     | revision(datalink,integer)                                                                   | sql      | Return a particular datalink revision
- datalink     | revisions(datalink)                                                                          | sql      | All available previous revisions of a datalink
- datalink     | revisions(file_path)                                                                         | plpgsql  | All available previous revisions of a file as datalinks
+ datalink     | revision(datalink,integer)                                                                   | plpgsql  | Return a particular datalink revision: 0 the current one, -1 the previous one, ...
+ datalink     | revisions(datalink)                                                                          | sql      | Revisions of the file of a datalink: 0 the current one (if linked), -1 the previous one, ...
+ datalink     | revisions(file_path)                                                                         | plpgsql  | Revisions of a file: 0 the current one (if linked), -1 the previous one, ...
  datalink     | stat(datalink)                                                                               | sql      | Return info record from stat(2)
  datalink     | stat(file_path)                                                                              | plperlu  | Return info record from stat(2)
  datalink     | uri_get(datalink,text)                                                                       | sql      | Get (extract) parts of datalink URI

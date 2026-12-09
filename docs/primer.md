@@ -69,8 +69,8 @@ transaction commits; the old one is kept (RECOVERY YES):
     mydb=# select rev, ctime from datalink.revisions('/var/www/datalink/greeting.txt');
      rev |         ctime
     -----+------------------------
-      -1 | 2026-12-08 00:08:36+00
-      -2 | 2026-12-08 00:08:31+00
+       0 | 2026-12-08 00:08:36+00
+      -1 | 2026-12-08 00:08:31+00
 
 Unlink the file by deleting the row. With ON UNLINK RESTORE the file gets its original
 owner and permissions back, with the new contents:
