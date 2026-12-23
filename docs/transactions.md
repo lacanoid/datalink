@@ -7,7 +7,7 @@ Note that synchronizing things between transactional environment like SQL
 and external non-transactional environment poses certain challenges. 
 Care must be taken when accessing external resources such as web sites from
 within the transactional environment of SQL, as such resources normally do not 
-behave transactionaly and do not provide rollback capabilities.
+behave transactionally and do not provide rollback capabilities.
 
 The datalink system itself is essentially a two stage commit process, where changes 
 are first recorded in the database and then applied by the [datalinker](pg_datalinker.md) process.
